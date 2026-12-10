@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { FaTrophy, FaClock, FaCheckCircle, FaArrowRight, FaCalendarAlt } from "react-icons/fa";
+import { FaTrophy, FaClock, FaCheckCircle, FaArrowRight, FaCalendarAlt, FaWhatsapp } from "react-icons/fa";
 import prizePoster from "../../assets/images/jeemain-prize.png";
 
 const EXAM_START_TIMESTAMP = new Date("2026-12-19T10:00:00+05:30").getTime();
@@ -147,6 +147,18 @@ const QuizBanner = () => {
                     : "Pay ₹49 & Participate Now"}
                   <FaArrowRight />
                 </Link>
+
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(
+                    "🏆 *JEE Main 2027 Quiz Competition* (Satyam Mentorship)\n📅 Date: 19 December 2026 • 10:00 AM IST\n📝 75 MCQs (Physics, Chemistry, Maths) • 300 Marks\n🎁 Top 3 Winners Get Oswaal JEE Main 2027 Books!\n🎟️ Entry Fee: ₹49 Only\n\nRegister & get your Admit Card now:\nhttps://satyamiit.vercel.app/quiz"
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 font-bold px-5 py-4 rounded-2xl text-sm sm:text-base transition"
+                >
+                  <FaWhatsapp className="text-lg" />
+                  Share on WhatsApp
+                </a>
 
                 <span className="text-xs sm:text-sm text-gray-400 flex items-center gap-2">
                   <FaCheckCircle className="text-emerald-400" />

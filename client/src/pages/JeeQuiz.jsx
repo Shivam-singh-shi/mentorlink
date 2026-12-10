@@ -74,6 +74,7 @@ const JeeQuiz = () => {
   const [visited, setVisited] = useState({ 1: true });
   const [marked, setMarked] = useState({});
   const [secondsLeft, setSecondsLeft] = useState(180 * 60);
+  const [tabSwitchCount, setTabSwitchCount] = useState(0);
   const [paletteOpenMobile, setPaletteOpenMobile] = useState(false);
 
   // Submission state
@@ -99,6 +100,7 @@ const JeeQuiz = () => {
           setVisited(savedExamState.visited || { 1: true });
           setMarked(savedExamState.marked || {});
           setCurrentIndex(savedExamState.currentIndex || 0);
+          setTabSwitchCount(savedExamState.tabSwitchCount || 0);
           const elapsed = Math.floor(
             (Date.now() - (savedExamState.lastSavedAt || Date.now())) / 1000
           );
@@ -112,6 +114,7 @@ const JeeQuiz = () => {
           autoSubmittedRef.current = false;
           setCurrentIndex(0);
           setVisited({ 1: true });
+          setTabSwitchCount(0);
           setSecondsLeft((res.data.meta?.durationMinutes || 180) * 60);
         }
         setPhase("exam");
@@ -241,10 +244,31 @@ const JeeQuiz = () => {
         marked,
         currentIndex,
         secondsLeft,
+        tabSwitchCount,
         lastSavedAt: Date.now(),
       })
     );
-  }, [phase, candidateName, rollOrPhone, email, answers, visited, marked, currentIndex, secondsLeft]);
+  }, [phase, candidateName, rollOrPhone, email, answers, visited, marked, currentIndex, secondsLeft, tabSwitchCount]);
+
+  // Anti-cheating: detect tab switches during active exam
+  useEffect(() => {
+    if (phase !== "exam") return;
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        setTabSwitchCount((prev) => {
+          const next = prev + 1;
+          toast.error(
+            `⚠️ Warning: Tab switch #${next} recorded! Stay on the exam tab for prize eligibility.`
+          );
+          return next;
+        });
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, [phase]);
 
   // Exam countdown timer
   useEffect(() => {
@@ -670,6 +694,7 @@ const JeeQuiz = () => {
         email: email.trim(),
         answers,
         timeTakenSeconds,
+        tabSwitchCount,
       });
 
       if (res.data?.success) {
@@ -950,6 +975,17 @@ const JeeQuiz = () => {
                 🧪 Admin Test Mode (Unlock &amp; Test 75 Questions Now)
               </button>
             )}
+
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(
+                "🏆 Maine *JEE Main 2027 Quiz Competition* (Satyam Mentorship) mein seat book kar li hai!\n📅 19 December 2026 • 10:00 AM IST\n🎟️ ₹49 Entry • Top 3 Rankers Win Oswaal JEE Main 2027 Books!\n\nTum bhi join karo:\nhttps://satyamiit.vercel.app/quiz"
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block w-full text-center bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 font-bold py-3 rounded-xl transition text-sm"
+            >
+              📲 Invite Friends on WhatsApp
+            </a>
 
             <div className="flex items-center justify-between pt-2 text-xs text-gray-400">
               <Link to="/" className="hover:text-yellow-400 transition">
@@ -1437,6 +1473,15 @@ const JeeQuiz = () => {
           </div>
 
           <div className="flex items-center gap-3">
+            {tabSwitchCount > 0 && (
+              <div
+                className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/35 text-red-300 text-xs font-bold"
+                title="Tab switches are logged for fair competition review"
+              >
+                ⚠️ Switches: {tabSwitchCount}
+              </div>
+            )}
+
             {/* Timer */}
             <div
               className={`px-3.5 py-2 rounded-xl border font-mono font-bold text-sm sm:text-base flex items-center gap-2 ${
@@ -1503,7 +1548,11 @@ const JeeQuiz = () => {
       {/* Main Content */}
       <div className="max-w-7xl w-full mx-auto flex-1 grid lg:grid-cols-12 gap-6 p-4 sm:p-6">
         {/* Question Card */}
-        <div className="lg:col-span-8 flex flex-col">
+        <div
+          className="lg:col-span-8 flex flex-col select-none"
+          onCopy={(e) => e.preventDefault()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
           {activeQuestion && (
             <div className="bg-white/5 border border-white/10 rounded-3xl p-5 sm:p-8 flex-1 flex flex-col justify-between">
               <div>

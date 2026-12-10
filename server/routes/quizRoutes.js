@@ -487,6 +487,7 @@ router.post("/submit", async (req, res) => {
       email,
       answers,
       timeTakenSeconds,
+      tabSwitchCount,
     } = req.body || {};
 
     if (!entryToken) {
@@ -550,6 +551,7 @@ router.post("/submit", async (req, res) => {
       0,
       Math.min(QUIZ_META.durationMinutes * 60, Number(timeTakenSeconds) || 0)
     );
+    const safeTabSwitches = Math.max(0, Math.min(999, Number(tabSwitchCount) || 0));
 
     const submission = await QuizSubmission.create({
       candidateName: finalName,
@@ -563,6 +565,7 @@ router.post("/submit", async (req, res) => {
       attemptedCount: evaluation.attemptedCount,
       sectionAttempted: evaluation.sectionAttempted,
       timeTakenSeconds: safeTime,
+      tabSwitchCount: safeTabSwitches,
       score: evaluation.score,
       advScore: evaluation.advScore,
       correctCount: evaluation.correctCount,

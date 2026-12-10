@@ -53,6 +53,10 @@ const quizSubmissionSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    tabSwitchCount: {
+      type: Number,
+      default: 0,
+    },
     // Evaluated server-side for organizer use; not returned to public participants
     score: {
       type: Number,

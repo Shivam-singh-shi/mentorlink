@@ -126,6 +126,105 @@ const AdminDashboard = () => {
     return `${m}m ${rem}s`;
   };
 
+  const downloadCSV = (filename, headers, rows) => {
+    const escapeCell = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+    const csvLines = [
+      headers.map(escapeCell).join(","),
+      ...rows.map((r) => r.map(escapeCell).join(",")),
+    ];
+    const blob = new Blob(["\uFEFF" + csvLines.join("\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportScoresCSV = () => {
+    if (!quizSubmissions.length) {
+      showToast("No quiz submissions to export.", "error");
+      return;
+    }
+    const headers = [
+      "Rank",
+      "Candidate Name",
+      "Roll / Mobile",
+      "Email",
+      "Entry Fee (INR)",
+      "Payment ID",
+      "Total Score (/300)",
+      "JEE Adv Tie-Break (/48)",
+      "Physics",
+      "Chemistry",
+      "Mathematics",
+      "Attempted (/75)",
+      "Correct",
+      "Wrong",
+      "Tab Switches",
+      "Time Taken",
+      "Submitted At",
+    ];
+    const rows = quizSubmissions.map((e, i) => [
+      i + 1,
+      e.candidateName,
+      e.rollOrPhone,
+      e.email || "",
+      e.entryFeePaid ?? 49,
+      e.paymentId || "",
+      e.score,
+      e.advScore,
+      e.sectionScores?.Physics ?? 0,
+      e.sectionScores?.Chemistry ?? 0,
+      e.sectionScores?.Mathematics ?? 0,
+      e.attemptedCount,
+      e.correctCount,
+      e.wrongCount,
+      e.tabSwitchCount ?? 0,
+      formatQuizDuration(e.timeTakenSeconds),
+      formatDate(e.createdAt),
+    ]);
+    downloadCSV("JEE_Main_2027_Quiz_Leaderboard.csv", headers, rows);
+    showToast("✅ Leaderboard CSV downloaded!", "success");
+  };
+
+  const handleExportRegistrationsCSV = () => {
+    if (!quizRegistrations.length) {
+      showToast("No registrations to export.", "error");
+      return;
+    }
+    const headers = [
+      "#",
+      "Admit Card ID",
+      "Password",
+      "Candidate Name",
+      "Roll / Mobile",
+      "Email",
+      "Amount Paid (INR)",
+      "Payment ID",
+      "Status",
+      "Registered At",
+    ];
+    const rows = quizRegistrations.map((r, i) => [
+      i + 1,
+      r.examId || "",
+      r.examPassword || "",
+      r.candidateName,
+      r.rollOrPhone,
+      r.email || "",
+      r.amountPaid ?? 49,
+      r.paymentId || "",
+      r.hasSubmitted ? "Submitted" : "Waiting for Test",
+      formatDate(r.createdAt),
+    ]);
+    downloadCSV("JEE_Main_2027_Paid_Registrations.csv", headers, rows);
+    showToast("✅ Registrations CSV downloaded!", "success");
+  };
+
   const formatDate = (dateStr) => {
     if (!dateStr) return "—";
     return new Date(dateStr).toLocaleDateString("en-IN", {
@@ -426,11 +525,20 @@ const AdminDashboard = () => {
 
             {/* Paid Seat Registrations (Pre-bookings waiting for 19 Dec 10:00 AM) */}
             <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-              <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+              <div className="px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-bold text-white text-sm sm:text-base">
                   🎟️ Paid Seat Registrations ({quizRegistrations.length})
                 </h3>
-                <span className="text-xs text-gray-400">₹49 Entry Confirmed</span>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs text-gray-400">₹49 Entry Confirmed</span>
+                  <button
+                    type="button"
+                    onClick={handleExportRegistrationsCSV}
+                    className="bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 text-xs font-bold px-3 py-1.5 rounded-lg transition cursor-pointer"
+                  >
+                    📊 Export CSV
+                  </button>
+                </div>
               </div>
               {quizRegistrations.length === 0 ? (
                 <div className="py-10 text-center text-gray-500 text-sm">
@@ -646,12 +754,20 @@ const AdminDashboard = () => {
               <p className="text-xs sm:text-sm text-gray-300">
                 Want to test attempting the 75-question paper without paying ₹49?
               </p>
-              <button
-                onClick={() => navigate("/quiz")}
-                className="bg-purple-600/25 hover:bg-purple-600/40 border border-purple-400/40 text-purple-200 text-xs sm:text-sm font-bold px-4 py-2 rounded-xl transition cursor-pointer"
-              >
-                🧪 Open Quiz in Admin Test Mode →
-              </button>
+              <div className="flex flex-wrap gap-2.5">
+                <button
+                  onClick={handleExportScoresCSV}
+                  className="bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 text-xs sm:text-sm font-bold px-4 py-2 rounded-xl transition cursor-pointer"
+                >
+                  📊 Export Leaderboard CSV
+                </button>
+                <button
+                  onClick={() => navigate("/quiz")}
+                  className="bg-purple-600/25 hover:bg-purple-600/40 border border-purple-400/40 text-purple-200 text-xs sm:text-sm font-bold px-4 py-2 rounded-xl transition cursor-pointer"
+                >
+                  🧪 Open Quiz in Admin Test Mode →
+                </button>
+              </div>
             </div>
             <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
             {quizSubmissions.length === 0 ? (
@@ -672,6 +788,7 @@ const AdminDashboard = () => {
                       <th className="px-5 py-4">Total Score</th>
                       <th className="px-5 py-4">Adv Tie-Break</th>
                       <th className="px-5 py-4">P / C / M</th>
+                      <th className="px-5 py-4">Tab Switches</th>
                       <th className="px-5 py-4">Time</th>
                       <th className="px-5 py-4">Submitted</th>
                       <th className="px-4 py-4">Action</th>
@@ -719,6 +836,17 @@ const AdminDashboard = () => {
                         <td className="px-5 py-4 text-xs text-gray-300 font-mono">
                           {entry.sectionScores?.Physics ?? 0} / {entry.sectionScores?.Chemistry ?? 0} / {entry.sectionScores?.Mathematics ?? 0}
                         </td>
+                        <td className="px-5 py-4 text-xs">
+                          {(entry.tabSwitchCount ?? 0) === 0 ? (
+                            <span className="bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2.5 py-1 rounded-full font-semibold">
+                              ✅ 0
+                            </span>
+                          ) : (
+                            <span className="bg-red-500/20 text-red-300 border border-red-500/35 px-2.5 py-1 rounded-full font-bold">
+                              ⚠️ {entry.tabSwitchCount}
+                            </span>
+                          )}
+                        </td>
                         <td className="px-5 py-4 text-xs text-gray-400">
                           {formatQuizDuration(entry.timeTakenSeconds)}
                         </td>
@@ -743,11 +871,20 @@ const AdminDashboard = () => {
 
             {/* Paid Seat Registrations (Pre-bookings waiting for 19 Dec 10:00 AM) */}
             <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
-              <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+              <div className="px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-bold text-white text-sm sm:text-base">
                   🎟️ Paid Seat Registrations ({quizRegistrations.length})
                 </h3>
-                <span className="text-xs text-gray-400">₹49 Entry Confirmed</span>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs text-gray-400">₹49 Entry Confirmed</span>
+                  <button
+                    type="button"
+                    onClick={handleExportRegistrationsCSV}
+                    className="bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 text-xs font-bold px-3 py-1.5 rounded-lg transition cursor-pointer"
+                  >
+                    📊 Export CSV
+                  </button>
+                </div>
               </div>
               {quizRegistrations.length === 0 ? (
                 <div className="py-10 text-center text-gray-500 text-sm">
