@@ -17,7 +17,7 @@ const router = express.Router();
 
 const ADMIN_TOKEN = "admin-authenticated";
 const VALID_OPTIONS = new Set(["A", "B", "C", "D"]);
-const ENTRY_FEE_INR = QUIZ_META.entryFee || 39;
+const ENTRY_FEE_INR = QUIZ_META.entryFee || 49;
 const getJwtSecret = () => process.env.JWT_SECRET || "mentorlink_quiz_secret";
 
 const razorpay = new Razorpay({
@@ -91,7 +91,7 @@ router.get("/", (req, res) => {
   });
 });
 
-// POST /api/quiz/create-entry-order — Create ₹39 Razorpay order for quiz participation
+// POST /api/quiz/create-entry-order — Create ₹49 Razorpay order for quiz participation
 router.post("/create-entry-order", async (req, res) => {
   try {
     const { candidateName, rollOrPhone } = req.body || {};
@@ -108,7 +108,7 @@ router.post("/create-entry-order", async (req, res) => {
     }
 
     const order = await razorpay.orders.create({
-      amount: ENTRY_FEE_INR * 100, // ₹39 -> 3900 paise
+      amount: ENTRY_FEE_INR * 100, // ₹49 -> 4900 paise
       currency: "INR",
       receipt: `quiz_${Date.now()}`,
       notes: {
@@ -127,7 +127,7 @@ router.post("/create-entry-order", async (req, res) => {
     console.error("Quiz create-entry-order error:", error);
     return res.status(500).json({
       success: false,
-      message: error.message || "Failed to initialize ₹39 entry payment",
+      message: error.message || "Failed to initialize ₹49 entry payment",
     });
   }
 });
@@ -192,7 +192,7 @@ router.post("/verify-entry", async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "₹39 Entry Fee Verified! Competition unlocked.",
+      message: "₹49 Entry Fee Verified! Competition unlocked.",
       entryToken,
       paymentId: razorpay_payment_id,
       orderId: razorpay_order_id,
@@ -220,7 +220,7 @@ router.post("/submit", async (req, res) => {
     if (!entryToken) {
       return res.status(403).json({
         success: false,
-        message: "₹39 entry fee payment is required before submitting.",
+        message: "₹49 entry fee payment is required before submitting.",
       });
     }
 
@@ -248,7 +248,7 @@ router.post("/submit", async (req, res) => {
     if (existingSubmission) {
       return res.status(409).json({
         success: false,
-        message: "This ₹39 entry pass has already been used to submit the quiz.",
+        message: "This ₹49 entry pass has already been used to submit the quiz.",
       });
     }
 

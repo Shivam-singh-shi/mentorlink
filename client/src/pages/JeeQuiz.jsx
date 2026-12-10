@@ -314,7 +314,7 @@ const JeeQuiz = () => {
         amount: data.order.amount,
         currency: data.order.currency || "INR",
         name: "MentorLink",
-        description: "JEE Main 2027 Quiz Competition Entry Fee (₹39)",
+        description: "JEE Main 2027 Quiz Competition Entry Fee (₹49)",
         order_id: data.order.id,
         config: {
           display: {
@@ -365,7 +365,7 @@ const JeeQuiz = () => {
               };
               setEntryPass(verifiedPass);
               localStorage.setItem(ENTRY_PASS_KEY, JSON.stringify(verifiedPass));
-              toast.success("₹39 Entry Fee Paid! Starting Competition...");
+              toast.success("₹49 Entry Fee Paid! Starting Competition...");
               beginExamSession();
             } else {
               toast.error(verifyRes.data?.message || "Payment verification failed.");
@@ -561,7 +561,7 @@ const JeeQuiz = () => {
           {/* Highlights Grid */}
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
             {[
-              { label: "Entry Fee", value: `₹${meta?.entryFee || 39} Only`, icon: "🎟️" },
+              { label: "Entry Fee", value: `₹${meta?.entryFee || 49} Only`, icon: "🎟️" },
               { label: "Total Questions", value: `${meta?.totalQuestions} MCQs`, icon: "📝" },
               { label: "Maximum Marks", value: `${meta?.maxMarks} Marks`, icon: "🎯" },
               { label: "Duration", value: `${meta?.durationMinutes} Minutes`, icon: "⏱️" },
@@ -672,17 +672,17 @@ const JeeQuiz = () => {
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <h2 className="text-2xl font-extrabold text-white">Candidate Registration</h2>
                     <span className="bg-yellow-400 text-black text-xs font-extrabold px-3 py-1 rounded-full shrink-0">
-                      ₹{meta?.entryFee || 39} Entry
+                      ₹{meta?.entryFee || 49} Entry
                     </span>
                   </div>
                   <p className="text-gray-400 text-sm">
-                    Pay ₹{meta?.entryFee || 39} entry fee to unlock your official competition seat.
+                    Pay ₹{meta?.entryFee || 49} entry fee to unlock your official competition seat.
                   </p>
                 </div>
 
                 {entryPass?.entryToken ? (
                   <div className="bg-emerald-500/15 border border-emerald-500/35 rounded-2xl p-4 text-xs sm:text-sm text-emerald-300">
-                    <p className="font-bold">✅ ₹{meta?.entryFee || 39} Entry Fee Verified!</p>
+                    <p className="font-bold">✅ ₹{meta?.entryFee || 49} Entry Fee Verified!</p>
                     <p className="text-emerald-200/80 text-xs mt-1 font-mono">
                       Payment ID: {entryPass.paymentId}
                     </p>
@@ -696,7 +696,7 @@ const JeeQuiz = () => {
                       </p>
                     </div>
                     <span className="text-2xl font-extrabold text-yellow-400">
-                      ₹{meta?.entryFee || 39}
+                      ₹{meta?.entryFee || 49}
                     </span>
                   </div>
                 )}
@@ -760,10 +760,10 @@ const JeeQuiz = () => {
                   className="w-full bg-yellow-400 hover:bg-yellow-300 text-black font-extrabold py-3.5 rounded-xl transition hover:scale-[1.01] shadow-lg shadow-yellow-400/20 cursor-pointer text-base disabled:opacity-60"
                 >
                   {payingEntry
-                    ? "Processing ₹39 Payment..."
+                    ? "Processing ₹49 Payment..."
                     : entryPass?.entryToken
                     ? "Start Competition Now →"
-                    : `Pay ₹${meta?.entryFee || 39} & Join Competition →`}
+                    : `Pay ₹${meta?.entryFee || 49} & Join Competition →`}
                 </button>
               </form>
             </div>
@@ -807,7 +807,7 @@ const JeeQuiz = () => {
               <div className="flex justify-between">
                 <span className="text-gray-400">Entry Fee Paid</span>
                 <span className="font-semibold text-emerald-400 font-mono text-xs">
-                  ₹{receipt.entryFeePaid || 39} ({receipt.paymentId})
+                  ₹{receipt.entryFeePaid || 49} ({receipt.paymentId})
                 </span>
               </div>
             )}

@@ -33,7 +33,7 @@ const quizSubmissionSchema = new mongoose.Schema(
     },
     entryFeePaid: {
       type: Number,
-      default: 39,
+      default: 49,
     },
     answers: {
       type: Map,

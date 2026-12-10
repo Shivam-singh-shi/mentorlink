@@ -588,7 +588,7 @@ const AdminDashboard = () => {
                         <td className="px-5 py-4 text-gray-300 font-mono text-xs">{entry.rollOrPhone}</td>
                         <td className="px-5 py-4">
                           <span className="text-emerald-400 font-bold text-xs">
-                            ₹{entry.entryFeePaid || 39}
+                            ₹{entry.entryFeePaid || 49}
                           </span>
                           {entry.paymentId && (
                             <div className="text-[10px] text-gray-500 font-mono">

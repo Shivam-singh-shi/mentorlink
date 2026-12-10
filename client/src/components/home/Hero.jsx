@@ -18,7 +18,7 @@ const Hero = () => {
             className="mb-4 inline-flex items-center gap-2.5 bg-gradient-to-r from-yellow-400/20 to-amber-500/15 border border-yellow-400/60 hover:border-yellow-300 rounded-full px-4 sm:px-5 py-2 text-xs sm:text-sm font-bold text-yellow-300 hover:bg-yellow-400 hover:text-black transition shadow-[0_0_25px_rgba(250,204,21,0.25)]"
           >
             <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
-            🏆 LIVE: JEE Main 2027 Quiz Competition (75 Qs • ₹39 Entry • Prizes) → Join Now
+            🏆 LIVE: JEE Main 2027 Quiz Competition (75 Qs • ₹49 Entry • Prizes) → Join Now
           </Link>
 
           <motion.div

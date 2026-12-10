@@ -6,7 +6,7 @@ export const QUIZ_META = {
   durationMinutes: 180,
   totalQuestions: 75,
   maxMarks: 300,
-  entryFee: 39,
+  entryFee: 49,
   correctMarks: 4,
   wrongMarks: -1,
   sections: [

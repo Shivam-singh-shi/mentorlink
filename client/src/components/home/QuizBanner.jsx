@@ -41,7 +41,7 @@ const QuizBanner = () => {
               {/* Quick Stats Row */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
                 {[
-                  { label: "Entry Fee", value: "₹39 Only" },
+                  { label: "Entry Fee", value: "₹49 Only" },
                   { label: "Questions", value: "75 MCQs" },
                   { label: "Total Marks", value: "300 Marks" },
                   { label: "Duration", value: "180 Mins" },
@@ -66,13 +66,13 @@ const QuizBanner = () => {
                   className="inline-flex items-center gap-3 bg-yellow-400 hover:bg-yellow-300 text-black font-extrabold px-8 py-4 rounded-2xl text-base sm:text-lg transition hover:scale-[1.03] shadow-[0_0_40px_rgba(250,204,21,0.4)]"
                 >
                   <FaTrophy />
-                  Pay ₹39 &amp; Participate Now
+                  Pay ₹49 &amp; Participate Now
                   <FaArrowRight />
                 </Link>
 
                 <span className="text-xs sm:text-sm text-gray-400 flex items-center gap-2">
                   <FaCheckCircle className="text-emerald-400" />
-                  Entry Fee ₹39 Only • Instant Seat Confirmation
+                  Entry Fee ₹49 Only • Instant Seat Confirmation
                 </span>
               </div>
             </div>
