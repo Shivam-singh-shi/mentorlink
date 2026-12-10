@@ -1,8 +1,27 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { FaTrophy, FaClock, FaCheckCircle, FaArrowRight } from "react-icons/fa";
+import { FaTrophy, FaClock, FaCheckCircle, FaArrowRight, FaCalendarAlt } from "react-icons/fa";
+
+const EXAM_START_TIMESTAMP = new Date("2026-12-19T10:00:00+05:30").getTime();
+
+const getTimeLeft = () => {
+  const diff = Math.max(0, EXAM_START_TIMESTAMP - Date.now());
+  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+  const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
+  const mins = Math.floor((diff / (1000 * 60)) % 60);
+  const secs = Math.floor((diff / 1000) % 60);
+  return { diff, days, hours, mins, secs };
+};
 
 const QuizBanner = () => {
+  const [countdown, setCountdown] = useState(getTimeLeft);
+
+  useEffect(() => {
+    const timer = setInterval(() => setCountdown(getTimeLeft()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
   return (
     <section className="bg-black py-10 sm:py-16 px-4 sm:px-6 relative overflow-hidden">
       <div className="max-w-7xl mx-auto">
@@ -20,9 +39,16 @@ const QuizBanner = () => {
           <div className="relative z-10 grid lg:grid-cols-12 gap-8 items-center">
             {/* Left Info */}
             <div className="lg:col-span-7 space-y-5">
-              <div className="inline-flex items-center gap-2.5 bg-yellow-400/15 border border-yellow-400/40 text-yellow-300 text-xs sm:text-sm font-bold px-4 py-1.5 rounded-full uppercase tracking-wider">
-                <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
-                Live Competition • Prize Edition (Ranks 1, 2 &amp; 3)
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="inline-flex items-center gap-2.5 bg-yellow-400/15 border border-yellow-400/40 text-yellow-300 text-xs sm:text-sm font-bold px-4 py-1.5 rounded-full uppercase tracking-wider">
+                  <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+                  Registration Open • Prize Edition
+                </div>
+
+                <div className="inline-flex items-center gap-2 bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-xs sm:text-sm font-extrabold px-4 py-1.5 rounded-full">
+                  <FaCalendarAlt />
+                  19 December 2026 • 10:00 AM IST
+                </div>
               </div>
 
               <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white leading-tight">
@@ -31,15 +57,53 @@ const QuizBanner = () => {
               </h2>
 
               <p className="text-gray-300 text-sm sm:text-base leading-relaxed max-w-2xl">
-                Test your All-India preparation in a real NTA-style online competition!
+                Test your All-India preparation in a real NTA-style online competition on{" "}
+                <strong className="text-yellow-300">19 December at 10:00 AM</strong>!
                 Attempt <strong className="text-white">75 full-syllabus MCQs</strong> across{" "}
                 <strong className="text-yellow-300">Physics, Chemistry &amp; Mathematics</strong>{" "}
                 with official <strong className="text-white">+4 / −1</strong> marking and compete
                 for the <strong className="text-yellow-400">Top 3 Winner Ranks</strong>.
               </p>
 
+              {/* Prominent Date & Live Countdown Strip */}
+              <div className="bg-gradient-to-r from-yellow-400/15 via-amber-500/10 to-transparent border border-yellow-400/35 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <p className="text-[11px] uppercase tracking-widest text-yellow-300 font-bold">
+                    📅 Competition Schedule
+                  </p>
+                  <p className="text-base sm:text-lg font-extrabold text-white mt-0.5">
+                    19 December 2026 • Starts 10:00 AM Sharp
+                  </p>
+                </div>
+
+                {countdown.diff > 0 ? (
+                  <div className="flex items-center gap-2 font-mono">
+                    {[
+                      { label: "D", val: countdown.days },
+                      { label: "H", val: countdown.hours },
+                      { label: "M", val: countdown.mins },
+                      { label: "S", val: countdown.secs },
+                    ].map((unit) => (
+                      <div
+                        key={unit.label}
+                        className="bg-black/70 border border-yellow-400/30 rounded-xl px-2.5 py-1.5 text-center min-w-[46px]"
+                      >
+                        <span className="text-sm sm:text-base font-extrabold text-yellow-400 block leading-none">
+                          {String(unit.val).padStart(2, "0")}
+                        </span>
+                        <span className="text-[10px] text-gray-400">{unit.label}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="bg-red-500/20 border border-red-400/40 text-red-300 text-xs font-extrabold px-3.5 py-2 rounded-xl uppercase">
+                    🔴 Competition Live Now
+                  </span>
+                )}
+              </div>
+
               {/* Quick Stats Row */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
                 {[
                   { label: "Entry Fee", value: "₹49 Only" },
                   { label: "Questions", value: "75 MCQs" },
@@ -85,7 +149,7 @@ const QuizBanner = () => {
                     📝 Competition Structure
                   </h3>
                   <span className="text-xs bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2.5 py-1 rounded-full font-semibold flex items-center gap-1">
-                    <FaClock className="text-[10px]" /> 3 Hours
+                    <FaClock className="text-[10px]" /> 19 Dec • 10 AM
                   </span>
                 </div>
 

@@ -547,9 +547,14 @@ const JeeQuiz = () => {
         <div className="max-w-6xl mx-auto relative z-10">
           {/* Header Banner */}
           <div className="text-center mb-10">
-            <span className="inline-flex items-center gap-2 bg-yellow-400/10 border border-yellow-400/30 text-yellow-400 text-xs font-bold px-4 py-1.5 rounded-full uppercase tracking-widest mb-4">
-              🏆 {meta?.edition}
-            </span>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 mb-4">
+              <span className="inline-flex items-center gap-2 bg-yellow-400/10 border border-yellow-400/30 text-yellow-400 text-xs font-bold px-4 py-1.5 rounded-full uppercase tracking-widest">
+                🏆 {meta?.edition}
+              </span>
+              <span className="inline-flex items-center gap-2 bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-xs font-extrabold px-4 py-1.5 rounded-full">
+                📅 {meta?.examDate || "19 December 2026"} • {meta?.examTime || "10:00 AM IST"}
+              </span>
+            </div>
             <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight">
               {meta?.title}
             </h1>

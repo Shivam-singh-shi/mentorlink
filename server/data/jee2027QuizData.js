@@ -3,6 +3,8 @@ export const QUIZ_META = {
   edition: "ALL-INDIA MOCK CHALLENGE • PRIZE EDITION (RANKS 1, 2 & 3)",
   title: "JEE Main 2027 Quiz Competition",
   subtitle: "Full-Syllabus Assessment • Physics, Chemistry & Mathematics • 75 Multiple-Choice Questions",
+  examDate: "19 December 2026",
+  examTime: "10:00 AM IST",
   durationMinutes: 180,
   totalQuestions: 75,
   maxMarks: 300,
