@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import api from "../services/api";
 import { loadRazorpaySDK } from "../utils/payment";
+import { downloadAdmitCardPNG } from "../utils/admitCard";
 import FormattedText from "../components/quiz/FormattedText";
 import prizePoster from "../assets/images/jeemain-prize.png";
 
@@ -802,15 +803,35 @@ const JeeQuiz = () => {
             <div className="bg-blue-500/10 border border-blue-400/35 rounded-2xl p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs uppercase tracking-widest text-blue-300 font-bold">
-                  🔑 Official Login Credentials (Save Screenshot / Print)
+                  🔑 Official Login Credentials (Download Admit Card)
                 </p>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="text-xs bg-white/10 hover:bg-white/20 text-white px-3 py-1.5 rounded-lg font-semibold cursor-pointer transition"
-                >
-                  🖨️ Print / Save Admit Card
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      downloadAdmitCardPNG({
+                        candidateName: entryPass.candidateName,
+                        rollOrPhone: entryPass.rollOrPhone,
+                        examId: entryPass.examId,
+                        examPassword: entryPass.examPassword,
+                        paymentId: entryPass.paymentId,
+                        examDate: meta?.examDate,
+                        examTime: meta?.examTime,
+                      });
+                      toast.success("Admit Card downloaded!");
+                    }}
+                    className="text-xs bg-yellow-400 hover:bg-yellow-300 text-black px-3.5 py-1.5 rounded-lg font-extrabold cursor-pointer transition"
+                  >
+                    ⬇️ Download Admit Card (PNG)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="text-xs bg-white/10 hover:bg-white/20 text-white px-3 py-1.5 rounded-lg font-semibold cursor-pointer transition"
+                  >
+                    🖨️ Print
+                  </button>
+                </div>
               </div>
               <div className="grid sm:grid-cols-2 gap-3">
                 <div className="bg-black/60 border border-white/10 rounded-xl p-3.5 flex items-center justify-between gap-2">

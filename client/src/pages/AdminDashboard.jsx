@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../services/api";
+import { downloadAdmitCardPNG } from "../utils/admitCard";
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
@@ -448,6 +449,7 @@ const AdminDashboard = () => {
                         <th className="px-5 py-3.5">Payment ID</th>
                         <th className="px-5 py-3.5">Status</th>
                         <th className="px-5 py-3.5">Registered At</th>
+                        <th className="px-5 py-3.5">Admit Card</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/5">
@@ -483,6 +485,23 @@ const AdminDashboard = () => {
                           </td>
                           <td className="px-5 py-3.5 text-xs text-gray-500">
                             {formatDate(reg.createdAt)}
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                downloadAdmitCardPNG({
+                                  candidateName: reg.candidateName,
+                                  rollOrPhone: reg.rollOrPhone,
+                                  examId: reg.examId,
+                                  examPassword: reg.examPassword,
+                                  paymentId: reg.paymentId,
+                                })
+                              }
+                              className="bg-yellow-400/15 hover:bg-yellow-400/30 border border-yellow-400/40 text-yellow-300 text-xs font-bold px-3 py-1.5 rounded-lg transition cursor-pointer"
+                            >
+                              ⬇️ Download
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -747,6 +766,7 @@ const AdminDashboard = () => {
                         <th className="px-5 py-3.5">Payment ID</th>
                         <th className="px-5 py-3.5">Status</th>
                         <th className="px-5 py-3.5">Registered At</th>
+                        <th className="px-5 py-3.5">Admit Card</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/5">
@@ -782,6 +802,23 @@ const AdminDashboard = () => {
                           </td>
                           <td className="px-5 py-3.5 text-xs text-gray-500">
                             {formatDate(reg.createdAt)}
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                downloadAdmitCardPNG({
+                                  candidateName: reg.candidateName,
+                                  rollOrPhone: reg.rollOrPhone,
+                                  examId: reg.examId,
+                                  examPassword: reg.examPassword,
+                                  paymentId: reg.paymentId,
+                                })
+                              }
+                              className="bg-yellow-400/15 hover:bg-yellow-400/30 border border-yellow-400/40 text-yellow-300 text-xs font-bold px-3 py-1.5 rounded-lg transition cursor-pointer"
+                            >
+                              ⬇️ Download
+                            </button>
                           </td>
                         </tr>
                       ))}

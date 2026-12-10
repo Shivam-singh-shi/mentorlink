@@ -374,7 +374,13 @@ router.post("/lookup-registration", async (req, res) => {
       });
     }
 
-    if (registration.examPassword) {
+    // Backfill ID/Password if this registration was created before credentials were enabled
+    if (!registration.examId || !registration.examPassword) {
+      const { examId, examPassword } = await generateExamCredentials();
+      registration.examId = registration.examId || examId;
+      registration.examPassword = registration.examPassword || examPassword;
+      await registration.save();
+    } else {
       const providedPass = String(password || "").trim();
       if (!providedPass || providedPass !== registration.examPassword) {
         return res.status(401).json({
