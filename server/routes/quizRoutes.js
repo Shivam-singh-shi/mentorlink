@@ -37,6 +37,17 @@ function signEntryToken(payload, expiresIn = "30d") {
   return jwt.sign(payload, getJwtSecret(), { expiresIn });
 }
 
+async function generateExamCredentials() {
+  const count = await QuizRegistration.countDocuments({ quizId: QUIZ_META.id });
+  let examId = `ML27-${1001 + count}`;
+  // Ensure uniqueness if any entries were deleted or concurrent
+  while (await QuizRegistration.exists({ examId })) {
+    examId = `ML27-${crypto.randomInt(1001, 9999)}`;
+  }
+  const examPassword = String(crypto.randomInt(100000, 999999));
+  return { examId, examPassword };
+}
+
 function evaluateSubmission(rawAnswers = {}) {
   const cleanAnswers = {};
   const sectionAttempted = { Physics: 0, Chemistry: 0, Mathematics: 0 };
@@ -280,20 +291,29 @@ router.post("/verify-entry", async (req, res) => {
       paymentId: razorpay_payment_id,
     });
     if (!registration) {
+      const { examId, examPassword } = await generateExamCredentials();
       registration = await QuizRegistration.create({
         candidateName: cleanName,
         rollOrPhone: cleanRoll,
         normalizedPhone: normalizePhoneOrRoll(cleanRoll),
         email: cleanEmail,
         quizId: QUIZ_META.id,
+        examId,
+        examPassword,
         paymentId: razorpay_payment_id,
         orderId: razorpay_order_id,
         amountPaid: ENTRY_FEE_INR,
       });
+    } else if (!registration.examId || !registration.examPassword) {
+      const { examId, examPassword } = await generateExamCredentials();
+      registration.examId = registration.examId || examId;
+      registration.examPassword = registration.examPassword || examPassword;
+      await registration.save();
     }
 
     const entryToken = signEntryToken({
       quizId: QUIZ_META.id,
+      examId: registration.examId,
       paymentId: razorpay_payment_id,
       orderId: razorpay_order_id,
       candidateName: cleanName,
@@ -304,8 +324,10 @@ router.post("/verify-entry", async (req, res) => {
     const now = Date.now();
     return res.status(200).json({
       success: true,
-      message: "₹49 Entry Fee Verified! Your seat is confirmed.",
+      message: "₹49 Entry Fee Verified! Your Admit Card is generated.",
       entryToken,
+      examId: registration.examId,
+      examPassword: registration.examPassword,
       paymentId: razorpay_payment_id,
       orderId: razorpay_order_id,
       candidateName: cleanName,
@@ -322,15 +344,15 @@ router.post("/verify-entry", async (req, res) => {
   }
 });
 
-// POST /api/quiz/lookup-registration — Retrieve paid seat & countdown on any device by Roll/Mobile or Payment ID
+// POST /api/quiz/lookup-registration — Login with generated Admit Card ID + Password (or Mobile/Payment ID)
 router.post("/lookup-registration", async (req, res) => {
   try {
-    const { query } = req.body || {};
+    const { query, password } = req.body || {};
     const raw = String(query || "").trim();
     if (!raw) {
       return res.status(400).json({
         success: false,
-        message: "Please enter your registered Mobile / Roll Number or Payment ID.",
+        message: "Please enter your Admit Card ID (ML27-...) or registered Mobile Number.",
       });
     }
 
@@ -338,17 +360,28 @@ router.post("/lookup-registration", async (req, res) => {
     const registration = await QuizRegistration.findOne({
       quizId: QUIZ_META.id,
       $or: [
+        { examId: raw.toUpperCase() },
         { paymentId: raw },
         { normalizedPhone: normalized },
         { rollOrPhone: raw },
       ],
-    }).lean();
+    });
 
     if (!registration) {
       return res.status(404).json({
         success: false,
-        message: "No ₹49 registration found for this Mobile / Roll Number or Payment ID.",
+        message: "No ₹49 registration found for this Admit Card ID or Mobile Number.",
       });
+    }
+
+    if (registration.examPassword) {
+      const providedPass = String(password || "").trim();
+      if (!providedPass || providedPass !== registration.examPassword) {
+        return res.status(401).json({
+          success: false,
+          message: "Incorrect Admit Card Password. Check your saved Admit Card or contact Admin.",
+        });
+      }
     }
 
     if (registration.hasSubmitted) {
@@ -379,6 +412,7 @@ router.post("/lookup-registration", async (req, res) => {
 
     const entryToken = signEntryToken({
       quizId: QUIZ_META.id,
+      examId: registration.examId || "",
       paymentId: registration.paymentId,
       orderId: registration.orderId || "",
       candidateName: registration.candidateName,
@@ -391,6 +425,8 @@ router.post("/lookup-registration", async (req, res) => {
       success: true,
       alreadySubmitted: false,
       entryToken,
+      examId: registration.examId || "",
+      examPassword: registration.examPassword || "",
       paymentId: registration.paymentId,
       orderId: registration.orderId || "",
       candidateName: registration.candidateName,

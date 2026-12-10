@@ -54,6 +54,7 @@ const JeeQuiz = () => {
   const [phase, setPhase] = useState("lobby");
   const [lobbyTab, setLobbyTab] = useState("register"); // "register" | "lookup"
   const [lookupQuery, setLookupQuery] = useState("");
+  const [lookupPassword, setLookupPassword] = useState("");
   const [lookingUp, setLookingUp] = useState(false);
 
   // Candidate registration & ₹49 entry pass
@@ -483,6 +484,8 @@ const JeeQuiz = () => {
             if (verifyRes.data?.success && verifyRes.data?.entryToken) {
               const verifiedPass = {
                 entryToken: verifyRes.data.entryToken,
+                examId: verifyRes.data.examId || "",
+                examPassword: verifyRes.data.examPassword || "",
                 paymentId: verifyRes.data.paymentId,
                 candidateName: verifyRes.data.candidateName || candidateName.trim(),
                 rollOrPhone: verifyRes.data.rollOrPhone || rollOrPhone.trim(),
@@ -495,7 +498,7 @@ const JeeQuiz = () => {
                 toast.success("₹49 Entry Fee Paid! Opening your test...");
                 await unlockAndStartPaper(verifiedPass);
               } else {
-                toast.success("₹49 Entry Fee Verified! Seat booked for 19 Dec, 10 AM.");
+                toast.success("₹49 Paid! Admit Card ID & Password generated.");
                 setPhase("admit_card");
               }
             } else {
@@ -545,7 +548,7 @@ const JeeQuiz = () => {
   const handleLookupRegistration = async (e) => {
     e.preventDefault();
     if (!lookupQuery.trim()) {
-      toast.error("Please enter your Mobile / Roll Number or Payment ID");
+      toast.error("Please enter your Admit Card ID or Mobile Number");
       return;
     }
 
@@ -553,6 +556,7 @@ const JeeQuiz = () => {
     try {
       const res = await api.post("/quiz/lookup-registration", {
         query: lookupQuery.trim(),
+        password: lookupPassword.trim(),
       });
 
       if (res.data?.success) {
@@ -568,6 +572,8 @@ const JeeQuiz = () => {
 
         const verifiedPass = {
           entryToken: res.data.entryToken,
+          examId: res.data.examId || "",
+          examPassword: res.data.examPassword || "",
           paymentId: res.data.paymentId,
           candidateName: res.data.candidateName,
           rollOrPhone: res.data.rollOrPhone,
@@ -790,6 +796,66 @@ const JeeQuiz = () => {
               </p>
             </div>
           </div>
+
+          {/* Generated Admit Card ID & Password */}
+          {(entryPass.examId || entryPass.examPassword) && (
+            <div className="bg-blue-500/10 border border-blue-400/35 rounded-2xl p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs uppercase tracking-widest text-blue-300 font-bold">
+                  🔑 Official Login Credentials (Save Screenshot / Print)
+                </p>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="text-xs bg-white/10 hover:bg-white/20 text-white px-3 py-1.5 rounded-lg font-semibold cursor-pointer transition"
+                >
+                  🖨️ Print / Save Admit Card
+                </button>
+              </div>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div className="bg-black/60 border border-white/10 rounded-xl p-3.5 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] text-gray-400">Admit Card ID</p>
+                    <p className="text-lg font-extrabold text-yellow-400 font-mono">
+                      {entryPass.examId || "—"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(entryPass.examId || "");
+                      toast.success("Admit Card ID copied!");
+                    }}
+                    className="text-xs bg-yellow-400/15 text-yellow-300 hover:bg-yellow-400/25 px-2.5 py-1.5 rounded-lg font-semibold cursor-pointer"
+                  >
+                    Copy
+                  </button>
+                </div>
+                <div className="bg-black/60 border border-white/10 rounded-xl p-3.5 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] text-gray-400">Password / PIN</p>
+                    <p className="text-lg font-extrabold text-emerald-300 font-mono">
+                      {entryPass.examPassword || "—"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(entryPass.examPassword || "");
+                      toast.success("Password copied!");
+                    }}
+                    className="text-xs bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 px-2.5 py-1.5 rounded-lg font-semibold cursor-pointer"
+                  >
+                    Copy
+                  </button>
+                </div>
+              </div>
+              <p className="text-[11px] text-gray-400">
+                19 Dec ko kisi bhi phone/laptop se login karne ke liye yeh ID &amp; Password use
+                karke seedha exam khol sakte ho.
+              </p>
+            </div>
+          )}
 
           {/* Live Unlock Countdown Box */}
           {!isExamUnlockedNow ? (
@@ -1173,25 +1239,39 @@ const JeeQuiz = () => {
                   <form onSubmit={handleLookupRegistration} className="space-y-4">
                     <div>
                       <h2 className="text-xl font-extrabold text-white">
-                        Open Your Registered Seat
+                        Open Your Admit Card / Test
                       </h2>
                       <p className="text-gray-400 text-xs sm:text-sm mt-1">
-                        Pehle ₹49 pay kar chuke ho? Apna Mobile / Roll Number ya Payment ID daalo
-                        — countdown ya live test turant khul jayega.
+                        ₹49 pay karne ke baad mila apna <strong className="text-white">Admit Card ID</strong> (ya Mobile No.) aur{" "}
+                        <strong className="text-white">Password</strong> daalo.
                       </p>
                     </div>
 
                     <div>
                       <label className="block text-sm text-gray-300 font-medium mb-1.5">
-                        Registered Mobile / Roll No. or Payment ID
+                        Admit Card ID (ML27-...) or Mobile Number
                       </label>
                       <input
                         type="text"
                         value={lookupQuery}
                         onChange={(e) => setLookupQuery(e.target.value)}
-                        placeholder="e.g. 9876543210 or pay_..."
+                        placeholder="e.g. ML27-1001 or 9876543210"
                         required
                         className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-white text-sm outline-none focus:border-emerald-400 transition"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm text-gray-300 font-medium mb-1.5">
+                        Admit Card Password / PIN
+                      </label>
+                      <input
+                        type="text"
+                        value={lookupPassword}
+                        onChange={(e) => setLookupPassword(e.target.value)}
+                        placeholder="e.g. 482915"
+                        required
+                        className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-white text-sm outline-none focus:border-emerald-400 transition font-mono"
                       />
                     </div>
 

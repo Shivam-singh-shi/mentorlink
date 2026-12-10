@@ -441,6 +441,8 @@ const AdminDashboard = () => {
                     <thead>
                       <tr className="border-b border-white/10 bg-white/5 text-left text-gray-400 font-semibold">
                         <th className="px-5 py-3.5">#</th>
+                        <th className="px-5 py-3.5">Admit Card ID</th>
+                        <th className="px-5 py-3.5">Password</th>
                         <th className="px-5 py-3.5">Candidate</th>
                         <th className="px-5 py-3.5">Roll / Mobile</th>
                         <th className="px-5 py-3.5">Payment ID</th>
@@ -452,6 +454,12 @@ const AdminDashboard = () => {
                       {quizRegistrations.map((reg, i) => (
                         <tr key={reg._id || i} className="hover:bg-white/5 transition">
                           <td className="px-5 py-3.5 text-gray-500">{i + 1}</td>
+                          <td className="px-5 py-3.5 font-mono text-xs font-bold text-yellow-400">
+                            {reg.examId || "—"}
+                          </td>
+                          <td className="px-5 py-3.5 font-mono text-xs font-bold text-emerald-300">
+                            {reg.examPassword || "—"}
+                          </td>
                           <td className="px-5 py-3.5">
                             <div className="font-semibold text-white">{reg.candidateName}</div>
                             {reg.email && <div className="text-xs text-gray-500">{reg.email}</div>}
@@ -732,6 +740,8 @@ const AdminDashboard = () => {
                     <thead>
                       <tr className="border-b border-white/10 bg-white/5 text-left text-gray-400 font-semibold">
                         <th className="px-5 py-3.5">#</th>
+                        <th className="px-5 py-3.5">Admit Card ID</th>
+                        <th className="px-5 py-3.5">Password</th>
                         <th className="px-5 py-3.5">Candidate</th>
                         <th className="px-5 py-3.5">Roll / Mobile</th>
                         <th className="px-5 py-3.5">Payment ID</th>
@@ -743,6 +753,12 @@ const AdminDashboard = () => {
                       {quizRegistrations.map((reg, i) => (
                         <tr key={reg._id || i} className="hover:bg-white/5 transition">
                           <td className="px-5 py-3.5 text-gray-500">{i + 1}</td>
+                          <td className="px-5 py-3.5 font-mono text-xs font-bold text-yellow-400">
+                            {reg.examId || "—"}
+                          </td>
+                          <td className="px-5 py-3.5 font-mono text-xs font-bold text-emerald-300">
+                            {reg.examPassword || "—"}
+                          </td>
                           <td className="px-5 py-3.5">
                             <div className="font-semibold text-white">{reg.candidateName}</div>
                             {reg.email && <div className="text-xs text-gray-500">{reg.email}</div>}

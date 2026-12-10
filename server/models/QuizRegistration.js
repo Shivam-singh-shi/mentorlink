@@ -29,6 +29,18 @@ const quizRegistrationSchema = new mongoose.Schema(
       type: String,
       default: "jee-main-2027-competition",
     },
+    examId: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      index: true,
+      default: "",
+    },
+    examPassword: {
+      type: String,
+      trim: true,
+      default: "",
+    },
     paymentId: {
       type: String,
       required: true,
