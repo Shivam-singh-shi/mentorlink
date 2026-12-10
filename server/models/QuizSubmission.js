@@ -22,6 +22,19 @@ const quizSubmissionSchema = new mongoose.Schema(
       type: String,
       default: "jee-main-2027-competition",
     },
+    paymentId: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    orderId: {
+      type: String,
+      default: "",
+    },
+    entryFeePaid: {
+      type: Number,
+      default: 39,
+    },
     answers: {
       type: Map,
       of: String,

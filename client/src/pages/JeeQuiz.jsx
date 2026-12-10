@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import api from "../services/api";
+import { loadRazorpaySDK } from "../utils/payment";
 import FormattedText from "../components/quiz/FormattedText";
 
 const STORAGE_KEY = "mentorlink_jee2027_quiz_state_v1";
+const ENTRY_PASS_KEY = "mentorlink_jee2027_entry_pass_v1";
 
 const TAG_STYLES = {
   PYQ: "bg-blue-500/15 text-blue-300 border-blue-500/30",
@@ -38,11 +40,13 @@ const JeeQuiz = () => {
   // Phases: "lobby" | "exam" | "submitted"
   const [phase, setPhase] = useState("lobby");
 
-  // Candidate registration
+  // Candidate registration & ₹39 entry pass
   const [candidateName, setCandidateName] = useState("");
   const [rollOrPhone, setRollOrPhone] = useState("");
   const [email, setEmail] = useState("");
   const [agreedRules, setAgreedRules] = useState(false);
+  const [entryPass, setEntryPass] = useState(null);
+  const [payingEntry, setPayingEntry] = useState(false);
 
   // Exam state
   const [currentIndex, setCurrentIndex] = useState(0); // 0..74
@@ -69,9 +73,27 @@ const JeeQuiz = () => {
         setMeta(res.data.meta);
         setQuestions(res.data.questions);
 
-        // Restore in-progress exam if present
+        // Restore paid entry pass if available
+        let restoredPass = null;
+        const passRaw = localStorage.getItem(ENTRY_PASS_KEY);
+        if (passRaw) {
+          try {
+            const parsedPass = JSON.parse(passRaw);
+            if (parsedPass?.entryToken && parsedPass?.paymentId) {
+              restoredPass = parsedPass;
+              setEntryPass(parsedPass);
+              if (parsedPass.candidateName) setCandidateName(parsedPass.candidateName);
+              if (parsedPass.rollOrPhone) setRollOrPhone(parsedPass.rollOrPhone);
+              if (parsedPass.email) setEmail(parsedPass.email);
+            }
+          } catch {
+            localStorage.removeItem(ENTRY_PASS_KEY);
+          }
+        }
+
+        // Restore in-progress exam if present (only if paid pass exists)
         const savedRaw = localStorage.getItem(STORAGE_KEY);
-        if (savedRaw) {
+        if (savedRaw && restoredPass) {
           try {
             const saved = JSON.parse(savedRaw);
             if (saved?.phase === "exam" && saved.candidateName && saved.rollOrPhone) {
@@ -228,7 +250,15 @@ const JeeQuiz = () => {
     setPaletteOpenMobile(false);
   };
 
-  const handleStartCompetition = (e) => {
+  const beginExamSession = () => {
+    autoSubmittedRef.current = false;
+    setCurrentIndex(0);
+    setVisited({ 1: true });
+    setSecondsLeft((meta?.durationMinutes || 180) * 60);
+    setPhase("exam");
+  };
+
+  const handleStartCompetition = async (e) => {
     e.preventDefault();
     if (!candidateName.trim()) {
       toast.error("Please enter your full name");
@@ -243,11 +273,135 @@ const JeeQuiz = () => {
       return;
     }
 
-    autoSubmittedRef.current = false;
-    setCurrentIndex(0);
-    setVisited({ 1: true });
-    setSecondsLeft((meta?.durationMinutes || 180) * 60);
-    setPhase("exam");
+    // If ₹39 entry fee already verified, start immediately
+    if (entryPass?.entryToken) {
+      beginExamSession();
+      return;
+    }
+
+    // Otherwise open Razorpay checkout for ₹39 entry fee
+    setPayingEntry(true);
+    try {
+      const sdkLoaded = await loadRazorpaySDK();
+      if (!sdkLoaded) {
+        toast.error("Failed to load Razorpay. Check your internet connection.");
+        setPayingEntry(false);
+        return;
+      }
+
+      const { data } = await api.post("/quiz/create-entry-order", {
+        candidateName: candidateName.trim(),
+        rollOrPhone: rollOrPhone.trim(),
+      });
+
+      if (!data?.success || !data?.order) {
+        toast.error(data?.message || "Could not create payment order.");
+        setPayingEntry(false);
+        return;
+      }
+
+      const razorpayKey = data.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID;
+      if (!razorpayKey) {
+        toast.error("Razorpay key is not configured.");
+        setPayingEntry(false);
+        return;
+      }
+
+      const cleanPhone = rollOrPhone.replace(/\D/g, "").slice(-10);
+
+      const options = {
+        key: razorpayKey,
+        amount: data.order.amount,
+        currency: data.order.currency || "INR",
+        name: "MentorLink",
+        description: "JEE Main 2027 Quiz Competition Entry Fee (₹39)",
+        order_id: data.order.id,
+        config: {
+          display: {
+            blocks: {
+              upi_block: {
+                name: "Pay via UPI App",
+                instruments: [
+                  {
+                    method: "upi",
+                    flows: ["intent", "collect", "qr"],
+                    apps: ["google_pay", "phonepe", "paytm", "bhim"],
+                  },
+                ],
+              },
+              other: {
+                name: "Other Payment Methods",
+                instruments: [
+                  { method: "card" },
+                  { method: "netbanking" },
+                  { method: "wallet" },
+                ],
+              },
+            },
+            sequence: ["block.upi_block", "block.other"],
+            preferences: {
+              show_default_blocks: false,
+            },
+          },
+        },
+        handler: async (response) => {
+          try {
+            const verifyRes = await api.post("/quiz/verify-entry", {
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+              candidateName: candidateName.trim(),
+              rollOrPhone: rollOrPhone.trim(),
+              email: email.trim(),
+            });
+
+            if (verifyRes.data?.success && verifyRes.data?.entryToken) {
+              const verifiedPass = {
+                entryToken: verifyRes.data.entryToken,
+                paymentId: verifyRes.data.paymentId,
+                candidateName: candidateName.trim(),
+                rollOrPhone: rollOrPhone.trim(),
+                email: email.trim(),
+              };
+              setEntryPass(verifiedPass);
+              localStorage.setItem(ENTRY_PASS_KEY, JSON.stringify(verifiedPass));
+              toast.success("₹39 Entry Fee Paid! Starting Competition...");
+              beginExamSession();
+            } else {
+              toast.error(verifyRes.data?.message || "Payment verification failed.");
+            }
+          } catch (err) {
+            console.error("Verify entry error:", err);
+            toast.error(err.response?.data?.message || "Payment verification failed.");
+          } finally {
+            setPayingEntry(false);
+          }
+        },
+        prefill: {
+          name: candidateName.trim(),
+          email: email.trim() || "student@mentorlink.app",
+          contact: cleanPhone.length === 10 ? cleanPhone : "9999999999",
+        },
+        modal: {
+          confirm_close: true,
+          ondismiss: () => setPayingEntry(false),
+        },
+        theme: {
+          color: "#facc15",
+        },
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.on("payment.failed", (response) => {
+        toast.error(response.error?.description || "Payment failed. Please try again.");
+        setPayingEntry(false);
+      });
+      rzp.open();
+    } catch (err) {
+      console.error("Quiz payment error:", err);
+      toast.error(err.response?.data?.message || "Payment initialization failed.");
+      setPayingEntry(false);
+    }
   };
 
   const selectOption = (optKey) => {
@@ -302,6 +456,7 @@ const JeeQuiz = () => {
       const timeTakenSeconds = Math.max(0, totalDuration - secondsLeft);
 
       const res = await api.post("/quiz/submit", {
+        entryToken: entryPass?.entryToken,
         candidateName: candidateName.trim(),
         rollOrPhone: rollOrPhone.trim(),
         email: email.trim(),
@@ -311,6 +466,8 @@ const JeeQuiz = () => {
 
       if (res.data?.success) {
         localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(ENTRY_PASS_KEY);
+        setEntryPass(null);
         setReceipt(res.data.receipt);
         setShowSubmitModal(false);
         setPhase("submitted");
@@ -402,8 +559,9 @@ const JeeQuiz = () => {
           </div>
 
           {/* Highlights Grid */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
             {[
+              { label: "Entry Fee", value: `₹${meta?.entryFee || 39} Only`, icon: "🎟️" },
               { label: "Total Questions", value: `${meta?.totalQuestions} MCQs`, icon: "📝" },
               { label: "Maximum Marks", value: `${meta?.maxMarks} Marks`, icon: "🎯" },
               { label: "Duration", value: `${meta?.durationMinutes} Minutes`, icon: "⏱️" },
@@ -511,11 +669,37 @@ const JeeQuiz = () => {
                 className="bg-white/5 border border-white/10 rounded-3xl p-6 sm:p-8 space-y-5 shadow-2xl"
               >
                 <div>
-                  <h2 className="text-2xl font-extrabold text-white">Candidate Registration</h2>
-                  <p className="text-gray-400 text-sm mt-1">
-                    Enter your details to generate your competition seat &amp; begin.
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <h2 className="text-2xl font-extrabold text-white">Candidate Registration</h2>
+                    <span className="bg-yellow-400 text-black text-xs font-extrabold px-3 py-1 rounded-full shrink-0">
+                      ₹{meta?.entryFee || 39} Entry
+                    </span>
+                  </div>
+                  <p className="text-gray-400 text-sm">
+                    Pay ₹{meta?.entryFee || 39} entry fee to unlock your official competition seat.
                   </p>
                 </div>
+
+                {entryPass?.entryToken ? (
+                  <div className="bg-emerald-500/15 border border-emerald-500/35 rounded-2xl p-4 text-xs sm:text-sm text-emerald-300">
+                    <p className="font-bold">✅ ₹{meta?.entryFee || 39} Entry Fee Verified!</p>
+                    <p className="text-emerald-200/80 text-xs mt-1 font-mono">
+                      Payment ID: {entryPass.paymentId}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="bg-yellow-400/10 border border-yellow-400/30 rounded-2xl p-4 flex items-center justify-between">
+                    <div>
+                      <p className="text-xs text-gray-300 font-medium">Competition Entry Fee</p>
+                      <p className="text-[11px] text-gray-400 mt-0.5">
+                        UPI (GPay, PhonePe, Paytm) • Card • NetBanking
+                      </p>
+                    </div>
+                    <span className="text-2xl font-extrabold text-yellow-400">
+                      ₹{meta?.entryFee || 39}
+                    </span>
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-sm text-gray-300 font-medium mb-2">
@@ -572,9 +756,14 @@ const JeeQuiz = () => {
 
                 <button
                   type="submit"
-                  className="w-full bg-yellow-400 hover:bg-yellow-300 text-black font-extrabold py-3.5 rounded-xl transition hover:scale-[1.01] shadow-lg shadow-yellow-400/20 cursor-pointer text-base"
+                  disabled={payingEntry}
+                  className="w-full bg-yellow-400 hover:bg-yellow-300 text-black font-extrabold py-3.5 rounded-xl transition hover:scale-[1.01] shadow-lg shadow-yellow-400/20 cursor-pointer text-base disabled:opacity-60"
                 >
-                  Start Competition Now →
+                  {payingEntry
+                    ? "Processing ₹39 Payment..."
+                    : entryPass?.entryToken
+                    ? "Start Competition Now →"
+                    : `Pay ₹${meta?.entryFee || 39} & Join Competition →`}
                 </button>
               </form>
             </div>
@@ -614,6 +803,14 @@ const JeeQuiz = () => {
               <span className="text-gray-400">Roll / Mobile</span>
               <span className="font-semibold text-white">{receipt.rollOrPhone}</span>
             </div>
+            {receipt.paymentId && (
+              <div className="flex justify-between">
+                <span className="text-gray-400">Entry Fee Paid</span>
+                <span className="font-semibold text-emerald-400 font-mono text-xs">
+                  ₹{receipt.entryFeePaid || 39} ({receipt.paymentId})
+                </span>
+              </div>
+            )}
             <div className="flex justify-between">
               <span className="text-gray-400">Questions Attempted</span>
               <span className="font-bold text-yellow-400">

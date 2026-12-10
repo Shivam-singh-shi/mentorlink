@@ -565,6 +565,7 @@ const AdminDashboard = () => {
                       <th className="px-5 py-4">Rank</th>
                       <th className="px-5 py-4">Candidate</th>
                       <th className="px-5 py-4">Roll / Phone</th>
+                      <th className="px-5 py-4">Entry Fee</th>
                       <th className="px-5 py-4">Attempted</th>
                       <th className="px-5 py-4">Total Score</th>
                       <th className="px-5 py-4">Adv Tie-Break</th>
@@ -585,6 +586,16 @@ const AdminDashboard = () => {
                           {entry.email && <div className="text-xs text-gray-500">{entry.email}</div>}
                         </td>
                         <td className="px-5 py-4 text-gray-300 font-mono text-xs">{entry.rollOrPhone}</td>
+                        <td className="px-5 py-4">
+                          <span className="text-emerald-400 font-bold text-xs">
+                            ₹{entry.entryFeePaid || 39}
+                          </span>
+                          {entry.paymentId && (
+                            <div className="text-[10px] text-gray-500 font-mono">
+                              {entry.paymentId}
+                            </div>
+                          )}
+                        </td>
                         <td className="px-5 py-4 text-gray-300">
                           {entry.attemptedCount}/75
                           <span className="block text-[11px] text-gray-500">
