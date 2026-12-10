@@ -59,6 +59,17 @@ const Navbar = () => {
             Resources
           </NavLink>
 
+          <NavLink
+            to="/quiz"
+            className={({ isActive }) =>
+              isActive
+                ? "text-yellow-600 font-bold bg-yellow-100 px-3 py-1.5 rounded-lg"
+                : "text-amber-700 bg-yellow-400/20 hover:bg-yellow-400/35 px-3 py-1.5 rounded-lg font-semibold transition"
+            }
+          >
+            JEE Quiz 🏆
+          </NavLink>
+
           <NavLink to="/contact" className={navLinkClass}>
             Contact
           </NavLink>
@@ -130,6 +141,13 @@ const Navbar = () => {
             </NavLink>
             <NavLink to="/resources" onClick={closeMenu} className={navLinkClass}>
               Resources
+            </NavLink>
+            <NavLink
+              to="/quiz"
+              onClick={closeMenu}
+              className="text-amber-700 font-bold"
+            >
+              JEE Main 2027 Quiz 🏆
             </NavLink>
             <NavLink to="/contact" onClick={closeMenu} className={navLinkClass}>
               Contact

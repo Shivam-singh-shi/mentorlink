@@ -8,6 +8,7 @@ import bookingRoutes from "./routes/bookingRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import contactRoutes from "./routes/contactRoutes.js";
 import paymentRoutes from "./routes/paymentRoutes.js";
+import quizRoutes from "./routes/quizRoutes.js";
 dotenv.config();
 console.log("Razorpay Key:", process.env.RAZORPAY_KEY_ID);
 
@@ -25,6 +26,7 @@ app.use("/api/bookings", bookingRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/contact", contactRoutes);
 app.use("/api/payment", paymentRoutes);
+app.use("/api/quiz", quizRoutes);
 
 // Test Route
 app.get("/", (req, res) => {

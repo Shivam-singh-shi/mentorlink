@@ -8,6 +8,7 @@ const AdminDashboard = () => {
   const [recentUsers, setRecentUsers] = useState([]);
   const [recentPayments, setRecentPayments] = useState([]);
   const [recentMessages, setRecentMessages] = useState([]);
+  const [quizSubmissions, setQuizSubmissions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("users");
   const [selectedUsers, setSelectedUsers] = useState([]);
@@ -26,13 +27,21 @@ const AdminDashboard = () => {
 
   const fetchStats = async () => {
     try {
-      const res = await api.get("/admin/stats", {
-        headers: { "x-admin-token": "admin-authenticated" },
-      });
-      setStats(res.data.stats);
-      setRecentUsers(res.data.recentUsers || []);
-      setRecentPayments(res.data.recentPayments || []);
-      setRecentMessages(res.data.recentMessages || []);
+      const [statsRes, quizRes] = await Promise.all([
+        api.get("/admin/stats", {
+          headers: { "x-admin-token": "admin-authenticated" },
+        }),
+        api
+          .get("/quiz/admin/submissions", {
+            headers: { "x-admin-token": "admin-authenticated" },
+          })
+          .catch(() => ({ data: { submissions: [] } })),
+      ]);
+      setStats(statsRes.data.stats);
+      setRecentUsers(statsRes.data.recentUsers || []);
+      setRecentPayments(statsRes.data.recentPayments || []);
+      setRecentMessages(statsRes.data.recentMessages || []);
+      setQuizSubmissions(quizRes.data?.submissions || []);
     } catch (error) {
       console.error("Fetch stats error:", error);
       // Don't redirect - show empty dashboard instead
@@ -91,6 +100,27 @@ const AdminDashboard = () => {
     } finally {
       setDeleteLoading(false);
     }
+  };
+
+  const handleDeleteQuizSubmission = async (id) => {
+    try {
+      const res = await api.delete(`/quiz/admin/submissions/${id}`, {
+        headers: { "x-admin-token": "admin-authenticated" },
+      });
+      if (res.data?.success) {
+        setQuizSubmissions((prev) => prev.filter((item) => item._id !== id));
+        showToast("✅ Quiz entry deleted!", "success");
+      }
+    } catch {
+      showToast("❌ Failed to delete quiz entry.", "error");
+    }
+  };
+
+  const formatQuizDuration = (secs) => {
+    const s = Number(secs) || 0;
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${m}m ${rem}s`;
   };
 
   const formatDate = (dateStr) => {
@@ -265,6 +295,17 @@ const AdminDashboard = () => {
               }`}
           >
             ✉️ Contact Messages ({recentMessages.length})
+          </button>
+
+          <button
+            onClick={() => setActiveTab("quiz")}
+            className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer flex items-center gap-2
+              ${activeTab === "quiz"
+                ? "bg-yellow-400 text-black shadow-lg shadow-yellow-400/20"
+                : "bg-white/5 border border-white/10 text-gray-400 hover:text-white hover:border-white/20"
+              }`}
+          >
+            🏆 Quiz Entries ({quizSubmissions.length})
           </button>
         </div>
 
@@ -505,6 +546,79 @@ const AdminDashboard = () => {
                   <p className="text-gray-300 text-sm leading-relaxed">{msg.message}</p>
                 </div>
               ))
+            )}
+          </div>
+        )}
+        {/* Tab 4: JEE 2027 Quiz Competition Entries */}
+        {activeTab === "quiz" && (
+          <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
+            {quizSubmissions.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 text-gray-500">
+                <span className="text-4xl mb-3">🏆</span>
+                <p>No student quiz submissions yet</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-white/10 bg-white/5 text-left text-gray-400 font-semibold">
+                      <th className="px-5 py-4">Rank</th>
+                      <th className="px-5 py-4">Candidate</th>
+                      <th className="px-5 py-4">Roll / Phone</th>
+                      <th className="px-5 py-4">Attempted</th>
+                      <th className="px-5 py-4">Total Score</th>
+                      <th className="px-5 py-4">Adv Tie-Break</th>
+                      <th className="px-5 py-4">P / C / M</th>
+                      <th className="px-5 py-4">Time</th>
+                      <th className="px-5 py-4">Submitted</th>
+                      <th className="px-4 py-4">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {quizSubmissions.map((entry, idx) => (
+                      <tr key={entry._id || idx} className="hover:bg-white/5 transition">
+                        <td className="px-5 py-4 font-extrabold text-yellow-400">
+                          {idx === 0 ? "🥇 #1" : idx === 1 ? "🥈 #2" : idx === 2 ? "🥉 #3" : `#${idx + 1}`}
+                        </td>
+                        <td className="px-5 py-4">
+                          <div className="font-semibold text-white">{entry.candidateName}</div>
+                          {entry.email && <div className="text-xs text-gray-500">{entry.email}</div>}
+                        </td>
+                        <td className="px-5 py-4 text-gray-300 font-mono text-xs">{entry.rollOrPhone}</td>
+                        <td className="px-5 py-4 text-gray-300">
+                          {entry.attemptedCount}/75
+                          <span className="block text-[11px] text-gray-500">
+                            ✓{entry.correctCount} ✗{entry.wrongCount}
+                          </span>
+                        </td>
+                        <td className="px-5 py-4 font-extrabold text-emerald-400 text-base">
+                          {entry.score}/300
+                        </td>
+                        <td className="px-5 py-4 text-purple-300 font-semibold">
+                          {entry.advScore}/48
+                        </td>
+                        <td className="px-5 py-4 text-xs text-gray-300 font-mono">
+                          {entry.sectionScores?.Physics ?? 0} / {entry.sectionScores?.Chemistry ?? 0} / {entry.sectionScores?.Mathematics ?? 0}
+                        </td>
+                        <td className="px-5 py-4 text-xs text-gray-400">
+                          {formatQuizDuration(entry.timeTakenSeconds)}
+                        </td>
+                        <td className="px-5 py-4 text-xs text-gray-500">
+                          {formatDate(entry.createdAt)}
+                        </td>
+                        <td className="px-4 py-4">
+                          <button
+                            onClick={() => handleDeleteQuizSubmission(entry._id)}
+                            className="text-red-400/70 hover:text-red-400 hover:bg-red-500/10 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer"
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         )}

@@ -67,6 +67,13 @@ const Hero = () => {
               Buy Now
               <FaArrowRight />
             </Link>
+
+            <Link
+              to="/quiz"
+              className="bg-white/10 border border-yellow-400/50 text-yellow-300 px-7 py-3.5 sm:py-4 rounded-xl flex items-center justify-center gap-2 hover:bg-yellow-400 hover:text-black transition duration-300 text-center font-semibold"
+            >
+              🏆 JEE 2027 Quiz
+            </Link>
           </motion.div>
 
           <motion.div

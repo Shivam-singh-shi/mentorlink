@@ -22,6 +22,7 @@ import Dashboard from "../pages/Dashboard";
 import Profile from "../pages/Profile";
 import AdminLogin from "../pages/AdminLogin";
 import AdminDashboard from "../pages/AdminDashboard";
+import JeeQuiz from "../pages/JeeQuiz";
 
 const router = createBrowserRouter([
   {
@@ -47,6 +48,10 @@ const router = createBrowserRouter([
       {
         path: "resources",
         element: <Resources />,
+      },
+      {
+        path: "quiz",
+        element: <JeeQuiz />,
       },
       {
         path: "contact",

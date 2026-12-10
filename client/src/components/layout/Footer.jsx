@@ -57,6 +57,7 @@ const Footer = () => {
             <Link to="/" className="hover:text-yellow-400 transition">Home</Link>
             <Link to="/about" className="hover:text-yellow-400 transition">About</Link>
             <Link to="/programs" className="hover:text-yellow-400 transition">Programs</Link>
+            <Link to="/quiz" className="hover:text-yellow-400 transition">JEE 2027 Quiz 🏆</Link>
             <Link to="/pricing" className="hover:text-yellow-400 transition">Pricing</Link>
             <Link to="/contact" className="hover:text-yellow-400 transition">Contact</Link>
           </div>
