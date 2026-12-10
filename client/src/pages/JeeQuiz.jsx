@@ -48,6 +48,7 @@ const JeeQuiz = () => {
   const [agreedRules, setAgreedRules] = useState(false);
   const [entryPass, setEntryPass] = useState(null);
   const [payingEntry, setPayingEntry] = useState(false);
+  const isAdminLoggedIn = Boolean(localStorage.getItem("adminToken"));
 
   // Exam state
   const [currentIndex, setCurrentIndex] = useState(0); // 0..74
@@ -257,6 +258,42 @@ const JeeQuiz = () => {
     setVisited({ 1: true });
     setSecondsLeft((meta?.durationMinutes || 180) * 60);
     setPhase("exam");
+  };
+
+  const handleAdminTestStart = async () => {
+    setPayingEntry(true);
+    try {
+      const res = await api.post(
+        "/quiz/admin/test-pass",
+        {},
+        { headers: { "x-admin-token": "admin-authenticated" } }
+      );
+      if (res.data?.success && res.data?.entryToken) {
+        const testName = candidateName.trim() || "Admin Test";
+        const testRoll = rollOrPhone.trim() || "ADMIN-PREVIEW";
+        const testPass = {
+          entryToken: res.data.entryToken,
+          paymentId: res.data.paymentId,
+          isTestEntry: true,
+          candidateName: testName,
+          rollOrPhone: testRoll,
+          email: email.trim(),
+        };
+        setCandidateName(testName);
+        setRollOrPhone(testRoll);
+        setEntryPass(testPass);
+        localStorage.setItem(ENTRY_PASS_KEY, JSON.stringify(testPass));
+        toast.success("Admin Test Mode unlocked! Testing all 75 questions.");
+        beginExamSession();
+      } else {
+        toast.error("Could not start Admin Test Mode.");
+      }
+    } catch (err) {
+      console.error("Admin test pass error:", err);
+      toast.error("Admin authorization failed. Please re-login at /admin.");
+    } finally {
+      setPayingEntry(false);
+    }
   };
 
   const handleStartCompetition = async (e) => {
@@ -780,6 +817,17 @@ const JeeQuiz = () => {
                     ? "Start Competition Now →"
                     : `Pay ₹${meta?.entryFee || 49} & Join Competition →`}
                 </button>
+
+                {isAdminLoggedIn && !entryPass?.entryToken && (
+                  <button
+                    type="button"
+                    disabled={payingEntry}
+                    onClick={handleAdminTestStart}
+                    className="w-full bg-purple-600/20 hover:bg-purple-600/35 border border-purple-400/40 text-purple-200 font-bold py-3 rounded-xl transition cursor-pointer text-sm disabled:opacity-60"
+                  >
+                    🧪 Admin Test Mode (Skip ₹49 &amp; Test Questions)
+                  </button>
+                )}
               </form>
             </div>
           </div>

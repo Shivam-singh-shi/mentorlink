@@ -551,7 +551,19 @@ const AdminDashboard = () => {
         )}
         {/* Tab 4: JEE 2027 Quiz Competition Entries */}
         {activeTab === "quiz" && (
-          <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white/5 border border-white/10 rounded-2xl px-5 py-3.5">
+              <p className="text-xs sm:text-sm text-gray-300">
+                Want to test attempting the 75-question paper without paying ₹49?
+              </p>
+              <button
+                onClick={() => navigate("/quiz")}
+                className="bg-purple-600/25 hover:bg-purple-600/40 border border-purple-400/40 text-purple-200 text-xs sm:text-sm font-bold px-4 py-2 rounded-xl transition cursor-pointer"
+              >
+                🧪 Open Quiz in Admin Test Mode →
+              </button>
+            </div>
+            <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
             {quizSubmissions.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 text-gray-500">
                 <span className="text-4xl mb-3">🏆</span>
@@ -587,9 +599,15 @@ const AdminDashboard = () => {
                         </td>
                         <td className="px-5 py-4 text-gray-300 font-mono text-xs">{entry.rollOrPhone}</td>
                         <td className="px-5 py-4">
-                          <span className="text-emerald-400 font-bold text-xs">
-                            ₹{entry.entryFeePaid || 49}
-                          </span>
+                          {entry.entryFeePaid === 0 ? (
+                            <span className="text-purple-300 font-bold text-xs">
+                              🧪 Admin Test (₹0)
+                            </span>
+                          ) : (
+                            <span className="text-emerald-400 font-bold text-xs">
+                              ₹{entry.entryFeePaid ?? 49}
+                            </span>
+                          )}
                           {entry.paymentId && (
                             <div className="text-[10px] text-gray-500 font-mono">
                               {entry.paymentId}
@@ -630,7 +648,8 @@ const AdminDashboard = () => {
                   </tbody>
                 </table>
               </div>
-            )}
+              )}
+            </div>
           </div>
         )}
       </main>

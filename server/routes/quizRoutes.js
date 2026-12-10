@@ -205,7 +205,36 @@ router.post("/verify-entry", async (req, res) => {
   }
 });
 
-// POST /api/quiz/submit — Save participant responses (requires verified ₹39 entryToken)
+// POST /api/quiz/admin/test-pass — Issue a free test entryToken for the Admin to test the quiz
+router.post("/admin/test-pass", (req, res) => {
+  if (req.headers["x-admin-token"] !== ADMIN_TOKEN) {
+    return res.status(401).json({ success: false, message: "Unauthorized" });
+  }
+
+  const testId = `admin_test_${Date.now()}`;
+  const entryToken = jwt.sign(
+    {
+      quizId: QUIZ_META.id,
+      paymentId: testId,
+      orderId: "admin_preview",
+      isTestEntry: true,
+      candidateName: "Admin Preview",
+      rollOrPhone: "ADMIN-TEST",
+      email: "",
+    },
+    getJwtSecret(),
+    { expiresIn: "6h" }
+  );
+
+  return res.status(200).json({
+    success: true,
+    entryToken,
+    paymentId: testId,
+    isTestEntry: true,
+  });
+});
+
+// POST /api/quiz/submit — Save participant responses (requires verified ₹49 entryToken)
 router.post("/submit", async (req, res) => {
   try {
     const {
@@ -241,7 +270,9 @@ router.post("/submit", async (req, res) => {
       });
     }
 
-    // Prevent reusing the same ₹39 payment for multiple submissions
+    const isTestEntry = Boolean(decodedPass.isTestEntry);
+
+    // Prevent reusing the same ₹49 payment for multiple submissions
     const existingSubmission = await QuizSubmission.findOne({
       paymentId: decodedPass.paymentId,
     });
@@ -278,7 +309,7 @@ router.post("/submit", async (req, res) => {
       quizId: QUIZ_META.id,
       paymentId: decodedPass.paymentId,
       orderId: decodedPass.orderId || "",
-      entryFeePaid: ENTRY_FEE_INR,
+      entryFeePaid: isTestEntry ? 0 : ENTRY_FEE_INR,
       answers: evaluation.cleanAnswers,
       attemptedCount: evaluation.attemptedCount,
       sectionAttempted: evaluation.sectionAttempted,
