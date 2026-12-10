@@ -50,6 +50,7 @@ const JeeQuiz = () => {
   const [loadError, setLoadError] = useState("");
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [unlockMsLeft, setUnlockMsLeft] = useState(0);
+  const [registeredCount, setRegisteredCount] = useState(0);
 
   // Phases: "lobby" | "admit_card" | "exam" | "submitted"
   const [phase, setPhase] = useState("lobby");
@@ -76,6 +77,8 @@ const JeeQuiz = () => {
   const [secondsLeft, setSecondsLeft] = useState(180 * 60);
   const [tabSwitchCount, setTabSwitchCount] = useState(0);
   const [paletteOpenMobile, setPaletteOpenMobile] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fontScale, setFontScale] = useState(1); // 0: small, 1: normal, 2: large
 
   // Submission state
   const [showSubmitModal, setShowSubmitModal] = useState(false);
@@ -147,6 +150,9 @@ const JeeQuiz = () => {
       if (res.data?.success && res.data?.meta) {
         const quizMeta = res.data.meta;
         setMeta(quizMeta);
+        if (typeof res.data.registeredCount === "number") {
+          setRegisteredCount(res.data.registeredCount);
+        }
 
         let offset = 0;
         if (res.data.serverNow) {
@@ -269,6 +275,25 @@ const JeeQuiz = () => {
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
   }, [phase]);
+
+  // Fullscreen sync
+  useEffect(() => {
+    const handleFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", handleFsChange);
+    return () => document.removeEventListener("fullscreenchange", handleFsChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      toast.error("Fullscreen not supported in this browser");
+    }
+  };
 
   // Exam countdown timer
   useEffect(() => {
@@ -1024,6 +1049,11 @@ const JeeQuiz = () => {
               <span className="inline-flex items-center gap-2 bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-xs font-extrabold px-4 py-1.5 rounded-full">
                 📅 {meta?.examDate || "19 December 2026"} • {meta?.examTime || "10:00 AM IST"}
               </span>
+              {registeredCount > 0 && (
+                <span className="inline-flex items-center gap-1.5 bg-orange-500/15 border border-orange-400/40 text-orange-300 text-xs font-extrabold px-4 py-1.5 rounded-full">
+                  🔥 {registeredCount} Seat{registeredCount > 1 ? "s" : ""} Booked
+                </span>
+              )}
             </div>
             <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight">
               {meta?.title}
@@ -1496,6 +1526,15 @@ const JeeQuiz = () => {
               <span>{formatTimer(secondsLeft)}</span>
             </div>
 
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              className="hidden sm:inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 border border-white/15 text-gray-200 text-xs font-semibold px-3 py-2 rounded-xl cursor-pointer transition"
+              title="Toggle Fullscreen Exam Mode"
+            >
+              {isFullscreen ? "✕ Exit Full" : "⛶ Fullscreen"}
+            </button>
+
             {/* Mobile Palette Toggle */}
             <button
               type="button"
@@ -1578,6 +1617,26 @@ const JeeQuiz = () => {
                   </div>
 
                   <div className="flex items-center gap-2 text-xs font-semibold">
+                    <div className="flex items-center bg-zinc-900 border border-white/10 rounded-lg overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setFontScale((s) => Math.max(0, s - 1))}
+                        disabled={fontScale === 0}
+                        className="px-2 py-1 text-gray-300 hover:bg-white/10 disabled:opacity-40 cursor-pointer"
+                        title="Decrease text size"
+                      >
+                        A−
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFontScale((s) => Math.min(2, s + 1))}
+                        disabled={fontScale === 2}
+                        className="px-2 py-1 text-gray-300 hover:bg-white/10 border-l border-white/10 disabled:opacity-40 cursor-pointer"
+                        title="Increase text size"
+                      >
+                        A+
+                      </button>
+                    </div>
                     <span className="bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2.5 py-1 rounded-lg">
                       +4
                     </span>
@@ -1588,7 +1647,15 @@ const JeeQuiz = () => {
                 </div>
 
                 {/* Question Prompt */}
-                <div className="text-base sm:text-lg text-gray-100 leading-relaxed font-medium mb-8">
+                <div
+                  className={`text-gray-100 leading-relaxed font-medium mb-8 ${
+                    fontScale === 0
+                      ? "text-sm sm:text-base"
+                      : fontScale === 2
+                      ? "text-lg sm:text-xl"
+                      : "text-base sm:text-lg"
+                  }`}
+                >
                   <FormattedText text={activeQuestion.text} />
                 </div>
 

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { FaTrophy, FaClock, FaCheckCircle, FaArrowRight, FaCalendarAlt, FaWhatsapp } from "react-icons/fa";
+import { FaTrophy, FaClock, FaCheckCircle, FaArrowRight, FaCalendarAlt, FaWhatsapp, FaFire } from "react-icons/fa";
+import api from "../../services/api";
 import prizePoster from "../../assets/images/jeemain-prize.png";
 
 const EXAM_START_TIMESTAMP = new Date("2026-12-19T10:00:00+05:30").getTime();
@@ -18,6 +19,7 @@ const getTimeLeft = () => {
 const QuizBanner = () => {
   const [countdown, setCountdown] = useState(getTimeLeft);
   const [hasBookedSeat, setHasBookedSeat] = useState(false);
+  const [registeredCount, setRegisteredCount] = useState(0);
 
   useEffect(() => {
     try {
@@ -28,6 +30,16 @@ const QuizBanner = () => {
     } catch {
       // ignore invalid storage
     }
+
+    api
+      .get("/quiz")
+      .then((res) => {
+        if (typeof res.data?.registeredCount === "number") {
+          setRegisteredCount(res.data.registeredCount);
+        }
+      })
+      .catch(() => {});
+
     const timer = setInterval(() => setCountdown(getTimeLeft()), 1000);
     return () => clearInterval(timer);
   }, []);
@@ -59,6 +71,13 @@ const QuizBanner = () => {
                   <FaCalendarAlt />
                   19 December 2026 • 10:00 AM IST
                 </div>
+
+                {registeredCount > 0 && (
+                  <div className="inline-flex items-center gap-1.5 bg-orange-500/15 border border-orange-400/40 text-orange-300 text-xs sm:text-sm font-bold px-3.5 py-1.5 rounded-full">
+                    <FaFire className="text-orange-400" />
+                    {registeredCount} Seat{registeredCount > 1 ? "s" : ""} Booked
+                  </div>
+                )}
               </div>
 
               <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white leading-tight">

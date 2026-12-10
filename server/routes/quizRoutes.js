@@ -106,11 +106,18 @@ function evaluateSubmission(rawAnswers = {}) {
 }
 
 // GET /api/quiz — Public competition metadata + unlock status (questions withheld until 19 Dec 10:00 AM IST)
-router.get("/", (req, res) => {
+router.get("/", async (req, res) => {
   const now = Date.now();
+  let registeredCount = 0;
+  try {
+    registeredCount = await QuizRegistration.countDocuments({ quizId: QUIZ_META.id });
+  } catch {
+    registeredCount = 0;
+  }
   res.json({
     success: true,
     meta: QUIZ_META,
+    registeredCount,
     serverNow: new Date(now).toISOString(),
     isUnlocked: now >= EXAM_START_MS,
   });

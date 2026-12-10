@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { FaInstagram, FaLinkedin, FaEnvelope, FaWhatsapp } from "react-icons/fa";
+import { FaInstagram, FaTelegramPlane, FaEnvelope } from "react-icons/fa";
 
 const Footer = () => {
   return (
@@ -14,7 +14,7 @@ const Footer = () => {
           </p>
           <div className="flex gap-4 mt-6">
             <a
-              href="https://instagram.com"
+              href="https://www.instagram.com/satyam_singh_rajput08/"
               target="_blank"
               rel="noopener noreferrer"
               className="w-10 h-10 bg-zinc-800 rounded-full flex items-center justify-center text-gray-400 hover:text-yellow-400 hover:bg-zinc-700 transition"
@@ -23,13 +23,13 @@ const Footer = () => {
               <FaInstagram />
             </a>
             <a
-              href="https://linkedin.com"
+              href="https://t.me/satyamiitkgp"
               target="_blank"
               rel="noopener noreferrer"
               className="w-10 h-10 bg-zinc-800 rounded-full flex items-center justify-center text-gray-400 hover:text-yellow-400 hover:bg-zinc-700 transition"
-              aria-label="LinkedIn"
+              aria-label="Telegram"
             >
-              <FaLinkedin />
+              <FaTelegramPlane />
             </a>
             <a
               href="mailto:satyamsinghiit@gmail.com"
@@ -37,15 +37,6 @@ const Footer = () => {
               aria-label="Email"
             >
               <FaEnvelope />
-            </a>
-            <a
-              href="https://wa.me/91XXXXXXXXXX"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-10 h-10 bg-zinc-800 rounded-full flex items-center justify-center text-gray-400 hover:text-yellow-400 hover:bg-zinc-700 transition"
-              aria-label="WhatsApp"
-            >
-              <FaWhatsapp />
             </a>
           </div>
         </div>
@@ -57,7 +48,9 @@ const Footer = () => {
             <Link to="/" className="hover:text-yellow-400 transition">Home</Link>
             <Link to="/about" className="hover:text-yellow-400 transition">About</Link>
             <Link to="/programs" className="hover:text-yellow-400 transition">Programs</Link>
-            <Link to="/quiz" className="hover:text-yellow-400 transition">JEE 2027 Quiz 🏆</Link>
+            <Link to="/quiz" className="text-yellow-400 font-semibold hover:text-yellow-300 transition">
+              JEE 2027 Quiz 🏆
+            </Link>
             <Link to="/pricing" className="hover:text-yellow-400 transition">Pricing</Link>
             <Link to="/contact" className="hover:text-yellow-400 transition">Contact</Link>
           </div>
@@ -83,14 +76,22 @@ const Footer = () => {
         <div>
           <h3 className="font-semibold text-xl mb-4">Contact Us</h3>
           <div className="flex flex-col gap-3 text-gray-400 text-sm">
-            <p className="flex items-center gap-2">
+            <a
+              href="mailto:satyamsinghiit@gmail.com"
+              className="flex items-center gap-2 hover:text-yellow-400 transition"
+            >
               <FaEnvelope className="text-yellow-400" />
               satyamsinghiit@gmail.com
-            </p>
-            <p className="flex items-center gap-2">
-              <FaWhatsapp className="text-yellow-400" />
-              Available on WhatsApp
-            </p>
+            </a>
+            <a
+              href="https://t.me/satyamiitkgp"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 hover:text-yellow-400 transition"
+            >
+              <FaTelegramPlane className="text-yellow-400" />
+              Telegram: @satyamiitkgp
+            </a>
             <p className="mt-2 leading-relaxed">
               📍 IIT Kharagpur,<br />West Bengal, India
             </p>
