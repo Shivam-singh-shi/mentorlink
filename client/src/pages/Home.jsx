@@ -1,4 +1,5 @@
 import Hero from "../components/home/Hero";
+import QuizBanner from "../components/home/QuizBanner";
 import Stats from "../components/home/Stats";
 import Journey from "../components/home/Journey";
 import WhyChoose from "../components/home/WhyChoose";
@@ -13,6 +14,7 @@ const Home = () => {
   return (
     <>
       <Hero />
+      <QuizBanner />
       <Stats />
       <AboutMentor />
       <Journey />
