@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import api from "../services/api";
 import { loadRazorpaySDK } from "../utils/payment";
 import FormattedText from "../components/quiz/FormattedText";
+import prizePoster from "../assets/images/jeemain-prize.png";
 
 const STORAGE_KEY = "mentorlink_jee2027_quiz_state_v1";
 const ENTRY_PASS_KEY = "mentorlink_jee2027_entry_pass_v1";
@@ -561,6 +562,15 @@ const JeeQuiz = () => {
             <p className="text-gray-400 mt-3 text-sm sm:text-base max-w-2xl mx-auto">
               {meta?.subtitle}
             </p>
+          </div>
+
+          {/* Official Prize Poster */}
+          <div className="mb-8 max-w-4xl mx-auto rounded-3xl overflow-hidden border-2 border-yellow-400/40 bg-black shadow-[0_0_60px_rgba(250,204,21,0.15)]">
+            <img
+              src={prizePoster}
+              alt="JEE Main 2027 Quiz Competition Prizes Poster"
+              className="w-full h-auto object-contain"
+            />
           </div>
 
           {/* Highlights Grid */}

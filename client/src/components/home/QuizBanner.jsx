@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { FaTrophy, FaClock, FaCheckCircle, FaArrowRight, FaCalendarAlt } from "react-icons/fa";
+import prizePoster from "../../assets/images/jeemain-prize.png";
 
 const EXAM_START_TIMESTAMP = new Date("2026-12-19T10:00:00+05:30").getTime();
 
@@ -141,8 +142,26 @@ const QuizBanner = () => {
               </div>
             </div>
 
-            {/* Right Subject Breakdown Card */}
-            <div className="lg:col-span-5">
+                {/* Right Subject Breakdown Card */}
+            <div className="lg:col-span-5 space-y-5">
+              {/* Official Prize Poster */}
+              <Link
+                to="/quiz"
+                className="block group relative rounded-3xl overflow-hidden border-2 border-yellow-400/50 bg-black shadow-[0_0_50px_rgba(250,204,21,0.2)] hover:border-yellow-300 transition"
+              >
+                <img
+                  src={prizePoster}
+                  alt="JEE Main 2027 Quiz Competition Prizes Poster"
+                  className="w-full h-auto object-contain group-hover:scale-[1.02] transition duration-300"
+                />
+                <div className="bg-gradient-to-t from-black/90 via-black/40 to-transparent px-4 py-2.5 flex items-center justify-between text-xs">
+                  <span className="font-bold text-yellow-300">🏆 Official Competition Prizes</span>
+                  <span className="text-white font-semibold group-hover:text-yellow-300 transition">
+                    Click to Join →
+                  </span>
+                </div>
+              </Link>
+
               <div className="bg-black/60 border border-white/15 rounded-3xl p-6 space-y-4 backdrop-blur-md">
                 <div className="flex items-center justify-between border-b border-white/10 pb-3">
                   <h3 className="font-bold text-white text-base sm:text-lg flex items-center gap-2">
