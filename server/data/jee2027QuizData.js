@@ -5,6 +5,7 @@ export const QUIZ_META = {
   subtitle: "Full-Syllabus Assessment • Physics, Chemistry & Mathematics • 75 Multiple-Choice Questions",
   examDate: "19 December 2026",
   examTime: "10:00 AM IST",
+  examStartIso: "2026-12-19T10:00:00+05:30",
   durationMinutes: 180,
   totalQuestions: 75,
   maxMarks: 300,

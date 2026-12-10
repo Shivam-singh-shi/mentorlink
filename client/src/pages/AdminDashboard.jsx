@@ -9,6 +9,7 @@ const AdminDashboard = () => {
   const [recentPayments, setRecentPayments] = useState([]);
   const [recentMessages, setRecentMessages] = useState([]);
   const [quizSubmissions, setQuizSubmissions] = useState([]);
+  const [quizRegistrations, setQuizRegistrations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("users");
   const [selectedUsers, setSelectedUsers] = useState([]);
@@ -35,13 +36,14 @@ const AdminDashboard = () => {
           .get("/quiz/admin/submissions", {
             headers: { "x-admin-token": "admin-authenticated" },
           })
-          .catch(() => ({ data: { submissions: [] } })),
+          .catch(() => ({ data: { submissions: [], registrations: [] } })),
       ]);
       setStats(statsRes.data.stats);
       setRecentUsers(statsRes.data.recentUsers || []);
       setRecentPayments(statsRes.data.recentPayments || []);
       setRecentMessages(statsRes.data.recentMessages || []);
       setQuizSubmissions(quizRes.data?.submissions || []);
+      setQuizRegistrations(quizRes.data?.registrations || []);
     } catch (error) {
       console.error("Fetch stats error:", error);
       // Don't redirect - show empty dashboard instead
@@ -420,6 +422,67 @@ const AdminDashboard = () => {
                 </div>
               )}
             </div>
+
+            {/* Paid Seat Registrations (Pre-bookings waiting for 19 Dec 10:00 AM) */}
+            <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
+              <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+                <h3 className="font-bold text-white text-sm sm:text-base">
+                  🎟️ Paid Seat Registrations ({quizRegistrations.length})
+                </h3>
+                <span className="text-xs text-gray-400">₹49 Entry Confirmed</span>
+              </div>
+              {quizRegistrations.length === 0 ? (
+                <div className="py-10 text-center text-gray-500 text-sm">
+                  No ₹49 seat registrations yet
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-white/10 bg-white/5 text-left text-gray-400 font-semibold">
+                        <th className="px-5 py-3.5">#</th>
+                        <th className="px-5 py-3.5">Candidate</th>
+                        <th className="px-5 py-3.5">Roll / Mobile</th>
+                        <th className="px-5 py-3.5">Payment ID</th>
+                        <th className="px-5 py-3.5">Status</th>
+                        <th className="px-5 py-3.5">Registered At</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {quizRegistrations.map((reg, i) => (
+                        <tr key={reg._id || i} className="hover:bg-white/5 transition">
+                          <td className="px-5 py-3.5 text-gray-500">{i + 1}</td>
+                          <td className="px-5 py-3.5">
+                            <div className="font-semibold text-white">{reg.candidateName}</div>
+                            {reg.email && <div className="text-xs text-gray-500">{reg.email}</div>}
+                          </td>
+                          <td className="px-5 py-3.5 font-mono text-xs text-yellow-300">
+                            {reg.rollOrPhone}
+                          </td>
+                          <td className="px-5 py-3.5 font-mono text-xs text-gray-400">
+                            {reg.paymentId}
+                          </td>
+                          <td className="px-5 py-3.5">
+                            {reg.hasSubmitted ? (
+                              <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs px-2.5 py-1 rounded-full font-semibold">
+                                ✅ Submitted
+                              </span>
+                            ) : (
+                              <span className="bg-yellow-400/15 text-yellow-300 border border-yellow-400/30 text-xs px-2.5 py-1 rounded-full font-semibold">
+                                ⏳ Waiting for Test
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-5 py-3.5 text-xs text-gray-500">
+                            {formatDate(reg.createdAt)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -648,6 +711,67 @@ const AdminDashboard = () => {
                   </tbody>
                 </table>
               </div>
+              )}
+            </div>
+
+            {/* Paid Seat Registrations (Pre-bookings waiting for 19 Dec 10:00 AM) */}
+            <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
+              <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+                <h3 className="font-bold text-white text-sm sm:text-base">
+                  🎟️ Paid Seat Registrations ({quizRegistrations.length})
+                </h3>
+                <span className="text-xs text-gray-400">₹49 Entry Confirmed</span>
+              </div>
+              {quizRegistrations.length === 0 ? (
+                <div className="py-10 text-center text-gray-500 text-sm">
+                  No ₹49 seat registrations yet
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-white/10 bg-white/5 text-left text-gray-400 font-semibold">
+                        <th className="px-5 py-3.5">#</th>
+                        <th className="px-5 py-3.5">Candidate</th>
+                        <th className="px-5 py-3.5">Roll / Mobile</th>
+                        <th className="px-5 py-3.5">Payment ID</th>
+                        <th className="px-5 py-3.5">Status</th>
+                        <th className="px-5 py-3.5">Registered At</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {quizRegistrations.map((reg, i) => (
+                        <tr key={reg._id || i} className="hover:bg-white/5 transition">
+                          <td className="px-5 py-3.5 text-gray-500">{i + 1}</td>
+                          <td className="px-5 py-3.5">
+                            <div className="font-semibold text-white">{reg.candidateName}</div>
+                            {reg.email && <div className="text-xs text-gray-500">{reg.email}</div>}
+                          </td>
+                          <td className="px-5 py-3.5 font-mono text-xs text-yellow-300">
+                            {reg.rollOrPhone}
+                          </td>
+                          <td className="px-5 py-3.5 font-mono text-xs text-gray-400">
+                            {reg.paymentId}
+                          </td>
+                          <td className="px-5 py-3.5">
+                            {reg.hasSubmitted ? (
+                              <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs px-2.5 py-1 rounded-full font-semibold">
+                                ✅ Submitted
+                              </span>
+                            ) : (
+                              <span className="bg-yellow-400/15 text-yellow-300 border border-yellow-400/30 text-xs px-2.5 py-1 rounded-full font-semibold">
+                                ⏳ Waiting for Test
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-5 py-3.5 text-xs text-gray-500">
+                            {formatDate(reg.createdAt)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
           </div>

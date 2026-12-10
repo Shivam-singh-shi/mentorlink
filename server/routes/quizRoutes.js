@@ -4,6 +4,7 @@ import Razorpay from "razorpay";
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import Payment from "../models/Payment.js";
+import QuizRegistration from "../models/QuizRegistration.js";
 import QuizSubmission from "../models/QuizSubmission.js";
 import {
   QUIZ_META,
@@ -18,12 +19,23 @@ const router = express.Router();
 const ADMIN_TOKEN = "admin-authenticated";
 const VALID_OPTIONS = new Set(["A", "B", "C", "D"]);
 const ENTRY_FEE_INR = QUIZ_META.entryFee || 49;
+const EXAM_START_MS = new Date(QUIZ_META.examStartIso).getTime();
 const getJwtSecret = () => process.env.JWT_SECRET || "mentorlink_quiz_secret";
 
 const razorpay = new Razorpay({
   key_id: process.env.RAZORPAY_KEY_ID,
   key_secret: process.env.RAZORPAY_KEY_SECRET,
 });
+
+function normalizePhoneOrRoll(value = "") {
+  const trimmed = String(value).trim();
+  const digits = trimmed.replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : trimmed.toLowerCase();
+}
+
+function signEntryToken(payload, expiresIn = "30d") {
+  return jwt.sign(payload, getJwtSecret(), { expiresIn });
+}
 
 function evaluateSubmission(rawAnswers = {}) {
   const cleanAnswers = {};
@@ -82,13 +94,82 @@ function evaluateSubmission(rawAnswers = {}) {
   };
 }
 
-// GET /api/quiz — Public competition metadata & questions (NO answer key exposed)
+// GET /api/quiz — Public competition metadata + unlock status (questions withheld until 19 Dec 10:00 AM IST)
 router.get("/", (req, res) => {
+  const now = Date.now();
   res.json({
     success: true,
     meta: QUIZ_META,
-    questions: QUIZ_QUESTIONS,
+    serverNow: new Date(now).toISOString(),
+    isUnlocked: now >= EXAM_START_MS,
   });
+});
+
+// POST /api/quiz/paper — Unlock & fetch the 75 questions once 19 Dec 10:00 AM IST arrives (or Admin Test Mode)
+router.post("/paper", async (req, res) => {
+  try {
+    const { entryToken } = req.body || {};
+    if (!entryToken) {
+      return res.status(403).json({
+        success: false,
+        message: "₹49 registration is required to access the competition paper.",
+      });
+    }
+
+    let decodedPass;
+    try {
+      decodedPass = jwt.verify(entryToken, getJwtSecret());
+    } catch {
+      return res.status(403).json({
+        success: false,
+        message: "Invalid or expired entry pass. Please retrieve your seat using Roll/Mobile.",
+      });
+    }
+
+    if (decodedPass.quizId !== QUIZ_META.id || !decodedPass.paymentId) {
+      return res.status(403).json({
+        success: false,
+        message: "Entry pass is not valid for this competition.",
+      });
+    }
+
+    const isTestEntry = Boolean(decodedPass.isTestEntry);
+    const now = Date.now();
+    if (!isTestEntry && now < EXAM_START_MS) {
+      return res.status(403).json({
+        success: false,
+        locked: true,
+        serverNow: new Date(now).toISOString(),
+        examStartIso: QUIZ_META.examStartIso,
+        message: `Test unlocks on ${QUIZ_META.examDate} at ${QUIZ_META.examTime}.`,
+      });
+    }
+
+    if (!isTestEntry) {
+      const existingSubmission = await QuizSubmission.findOne({
+        paymentId: decodedPass.paymentId,
+      }).lean();
+      if (existingSubmission) {
+        return res.status(409).json({
+          success: false,
+          alreadySubmitted: true,
+          message: "You have already submitted your competition paper.",
+        });
+      }
+    }
+
+    return res.json({
+      success: true,
+      meta: QUIZ_META,
+      questions: QUIZ_QUESTIONS,
+      serverNow: new Date(now).toISOString(),
+    });
+  } catch (error) {
+    console.error("Quiz paper unlock error:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Failed to load competition paper." });
+  }
 });
 
 // POST /api/quiz/create-entry-order — Create ₹49 Razorpay order for quiz participation
@@ -105,6 +186,21 @@ router.post("/create-entry-order", async (req, res) => {
       return res
         .status(400)
         .json({ success: false, message: "Roll number or phone is required" });
+    }
+
+    const normalizedPhone = normalizePhoneOrRoll(rollOrPhone);
+    const existingReg = await QuizRegistration.findOne({
+      quizId: QUIZ_META.id,
+      normalizedPhone,
+    }).lean();
+
+    if (existingReg) {
+      return res.status(409).json({
+        success: false,
+        alreadyRegistered: true,
+        message:
+          "This Roll / Mobile number is already registered & paid! Use 'Already Registered?' to view your Admit Card & unlock countdown.",
+      });
     }
 
     const order = await razorpay.orders.create({
@@ -132,7 +228,7 @@ router.post("/create-entry-order", async (req, res) => {
   }
 });
 
-// POST /api/quiz/verify-entry — Verify ₹39 Razorpay payment & issue signed entry pass
+// POST /api/quiz/verify-entry — Verify ₹49 Razorpay payment, save registration & issue entry pass
 router.post("/verify-entry", async (req, res) => {
   try {
     const {
@@ -161,13 +257,16 @@ router.post("/verify-entry", async (req, res) => {
         .json({ success: false, message: "Invalid payment signature" });
     }
 
-    // Record ₹39 entry fee in Payments collection (avoid duplicate insert on retry)
+    const cleanName = (candidateName || "Student").trim();
+    const cleanRoll = (rollOrPhone || "—").trim();
+    const cleanEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+
     let paymentRecord = await Payment.findOne({ razorpayPaymentId: razorpay_payment_id });
     if (!paymentRecord) {
       paymentRecord = await Payment.create({
-        userName: (candidateName || "Student").trim(),
-        userEmail: (email && email.trim()) || `quiz_${Date.now()}@mentorlink.app`,
-        userPhone: (rollOrPhone || "—").trim(),
+        userName: cleanName,
+        userEmail: cleanEmail || `quiz_${Date.now()}@mentorlink.app`,
+        userPhone: cleanRoll,
         planTitle: "🏆 JEE Main 2027 Quiz Entry",
         amount: ENTRY_FEE_INR,
         razorpayOrderId: razorpay_order_id,
@@ -177,25 +276,43 @@ router.post("/verify-entry", async (req, res) => {
       });
     }
 
-    const entryToken = jwt.sign(
-      {
+    let registration = await QuizRegistration.findOne({
+      paymentId: razorpay_payment_id,
+    });
+    if (!registration) {
+      registration = await QuizRegistration.create({
+        candidateName: cleanName,
+        rollOrPhone: cleanRoll,
+        normalizedPhone: normalizePhoneOrRoll(cleanRoll),
+        email: cleanEmail,
         quizId: QUIZ_META.id,
         paymentId: razorpay_payment_id,
         orderId: razorpay_order_id,
-        candidateName: (candidateName || "Student").trim(),
-        rollOrPhone: (rollOrPhone || "—").trim(),
-        email: typeof email === "string" ? email.trim().toLowerCase() : "",
-      },
-      getJwtSecret(),
-      { expiresIn: "12h" }
-    );
+        amountPaid: ENTRY_FEE_INR,
+      });
+    }
 
+    const entryToken = signEntryToken({
+      quizId: QUIZ_META.id,
+      paymentId: razorpay_payment_id,
+      orderId: razorpay_order_id,
+      candidateName: cleanName,
+      rollOrPhone: cleanRoll,
+      email: cleanEmail,
+    });
+
+    const now = Date.now();
     return res.status(200).json({
       success: true,
-      message: "₹49 Entry Fee Verified! Competition unlocked.",
+      message: "₹49 Entry Fee Verified! Your seat is confirmed.",
       entryToken,
       paymentId: razorpay_payment_id,
       orderId: razorpay_order_id,
+      candidateName: cleanName,
+      rollOrPhone: cleanRoll,
+      email: cleanEmail,
+      isUnlocked: now >= EXAM_START_MS,
+      serverNow: new Date(now).toISOString(),
     });
   } catch (error) {
     console.error("Quiz verify-entry error:", error);
@@ -205,14 +322,99 @@ router.post("/verify-entry", async (req, res) => {
   }
 });
 
-// POST /api/quiz/admin/test-pass — Issue a free test entryToken for the Admin to test the quiz
+// POST /api/quiz/lookup-registration — Retrieve paid seat & countdown on any device by Roll/Mobile or Payment ID
+router.post("/lookup-registration", async (req, res) => {
+  try {
+    const { query } = req.body || {};
+    const raw = String(query || "").trim();
+    if (!raw) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter your registered Mobile / Roll Number or Payment ID.",
+      });
+    }
+
+    const normalized = normalizePhoneOrRoll(raw);
+    const registration = await QuizRegistration.findOne({
+      quizId: QUIZ_META.id,
+      $or: [
+        { paymentId: raw },
+        { normalizedPhone: normalized },
+        { rollOrPhone: raw },
+      ],
+    }).lean();
+
+    if (!registration) {
+      return res.status(404).json({
+        success: false,
+        message: "No ₹49 registration found for this Mobile / Roll Number or Payment ID.",
+      });
+    }
+
+    if (registration.hasSubmitted) {
+      const submission = await QuizSubmission.findOne({
+        paymentId: registration.paymentId,
+      }).lean();
+
+      return res.status(200).json({
+        success: true,
+        alreadySubmitted: true,
+        receipt: submission
+          ? {
+              submissionId: submission._id,
+              paymentId: submission.paymentId,
+              entryFeePaid: submission.entryFeePaid,
+              candidateName: submission.candidateName,
+              rollOrPhone: submission.rollOrPhone,
+              email: submission.email,
+              attemptedCount: submission.attemptedCount,
+              totalQuestions: QUIZ_QUESTIONS.length,
+              sectionAttempted: submission.sectionAttempted,
+              timeTakenSeconds: submission.timeTakenSeconds,
+              submittedAt: submission.createdAt,
+            }
+          : null,
+      });
+    }
+
+    const entryToken = signEntryToken({
+      quizId: QUIZ_META.id,
+      paymentId: registration.paymentId,
+      orderId: registration.orderId || "",
+      candidateName: registration.candidateName,
+      rollOrPhone: registration.rollOrPhone,
+      email: registration.email || "",
+    });
+
+    const now = Date.now();
+    return res.status(200).json({
+      success: true,
+      alreadySubmitted: false,
+      entryToken,
+      paymentId: registration.paymentId,
+      orderId: registration.orderId || "",
+      candidateName: registration.candidateName,
+      rollOrPhone: registration.rollOrPhone,
+      email: registration.email || "",
+      isUnlocked: now >= EXAM_START_MS,
+      serverNow: new Date(now).toISOString(),
+    });
+  } catch (error) {
+    console.error("Lookup registration error:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Failed to look up registration." });
+  }
+});
+
+// POST /api/quiz/admin/test-pass — Issue a free test entryToken for the Admin to test the quiz anytime
 router.post("/admin/test-pass", (req, res) => {
   if (req.headers["x-admin-token"] !== ADMIN_TOKEN) {
     return res.status(401).json({ success: false, message: "Unauthorized" });
   }
 
   const testId = `admin_test_${Date.now()}`;
-  const entryToken = jwt.sign(
+  const entryToken = signEntryToken(
     {
       quizId: QUIZ_META.id,
       paymentId: testId,
@@ -222,8 +424,7 @@ router.post("/admin/test-pass", (req, res) => {
       rollOrPhone: "ADMIN-TEST",
       email: "",
     },
-    getJwtSecret(),
-    { expiresIn: "6h" }
+    "6h"
   );
 
   return res.status(200).json({
@@ -271,6 +472,12 @@ router.post("/submit", async (req, res) => {
     }
 
     const isTestEntry = Boolean(decodedPass.isTestEntry);
+    if (!isTestEntry && Date.now() < EXAM_START_MS) {
+      return res.status(403).json({
+        success: false,
+        message: `Competition unlocks on ${QUIZ_META.examDate} at ${QUIZ_META.examTime}.`,
+      });
+    }
 
     // Prevent reusing the same ₹49 payment for multiple submissions
     const existingSubmission = await QuizSubmission.findOne({
@@ -322,6 +529,13 @@ router.post("/submit", async (req, res) => {
       sectionScores: evaluation.sectionScores,
     });
 
+    if (!isTestEntry) {
+      await QuizRegistration.findOneAndUpdate(
+        { paymentId: decodedPass.paymentId },
+        { hasSubmitted: true }
+      );
+    }
+
     return res.status(201).json({
       success: true,
       message: "Your quiz response has been recorded successfully.",
@@ -347,28 +561,37 @@ router.post("/submit", async (req, res) => {
   }
 });
 
-// GET /api/quiz/admin/submissions — Protected organizer leaderboard & entries
+// GET /api/quiz/admin/submissions — Protected organizer leaderboard, entries & paid registrations
 router.get("/admin/submissions", async (req, res) => {
   if (req.headers["x-admin-token"] !== ADMIN_TOKEN) {
     return res.status(401).json({ success: false, message: "Unauthorized" });
   }
 
   try {
-    const submissions = await QuizSubmission.find({ quizId: QUIZ_META.id })
-      .sort({ score: -1, advScore: -1, timeTakenSeconds: 1, createdAt: 1 })
-      .lean();
+    const [submissions, registrations] = await Promise.all([
+      QuizSubmission.find({ quizId: QUIZ_META.id })
+        .sort({ score: -1, advScore: -1, timeTakenSeconds: 1, createdAt: 1 })
+        .lean(),
+      QuizRegistration.find({ quizId: QUIZ_META.id })
+        .sort({ createdAt: -1 })
+        .lean(),
+    ]);
 
     return res.json({
       success: true,
       totalSubmissions: submissions.length,
+      totalRegistrations: registrations.length,
       submissions,
+      registrations,
     });
   } catch (error) {
     console.error("Admin quiz submissions error:", error);
     return res.json({
       success: true,
       totalSubmissions: 0,
+      totalRegistrations: 0,
       submissions: [],
+      registrations: [],
     });
   }
 });

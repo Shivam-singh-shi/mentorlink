@@ -17,8 +17,17 @@ const getTimeLeft = () => {
 
 const QuizBanner = () => {
   const [countdown, setCountdown] = useState(getTimeLeft);
+  const [hasBookedSeat, setHasBookedSeat] = useState(false);
 
   useEffect(() => {
+    try {
+      const saved = localStorage.getItem("mentorlink_jee2027_entry_pass_v1");
+      if (saved && JSON.parse(saved)?.entryToken) {
+        setHasBookedSeat(true);
+      }
+    } catch {
+      // ignore invalid storage
+    }
     const timer = setInterval(() => setCountdown(getTimeLeft()), 1000);
     return () => clearInterval(timer);
   }, []);
@@ -131,13 +140,19 @@ const QuizBanner = () => {
                   className="inline-flex items-center gap-3 bg-yellow-400 hover:bg-yellow-300 text-black font-extrabold px-8 py-4 rounded-2xl text-base sm:text-lg transition hover:scale-[1.03] shadow-[0_0_40px_rgba(250,204,21,0.4)]"
                 >
                   <FaTrophy />
-                  Pay ₹49 &amp; Participate Now
+                  {hasBookedSeat
+                    ? countdown.diff === 0
+                      ? "Start Competition Test Now"
+                      : "Seat Booked • View Countdown"
+                    : "Pay ₹49 & Participate Now"}
                   <FaArrowRight />
                 </Link>
 
                 <span className="text-xs sm:text-sm text-gray-400 flex items-center gap-2">
                   <FaCheckCircle className="text-emerald-400" />
-                  Entry Fee ₹49 Only • Instant Seat Confirmation
+                  {hasBookedSeat
+                    ? "Your ₹49 Seat is Confirmed for 19 Dec, 10 AM"
+                    : "Entry Fee ₹49 Only • Instant Seat Confirmation"}
                 </span>
               </div>
             </div>

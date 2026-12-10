@@ -8,6 +8,7 @@ import prizePoster from "../assets/images/jeemain-prize.png";
 
 const STORAGE_KEY = "mentorlink_jee2027_quiz_state_v1";
 const ENTRY_PASS_KEY = "mentorlink_jee2027_entry_pass_v1";
+const DEFAULT_EXAM_START_ISO = "2026-12-19T10:00:00+05:30";
 
 const TAG_STYLES = {
   PYQ: "bg-blue-500/15 text-blue-300 border-blue-500/30",
@@ -32,29 +33,44 @@ const formatDurationReadable = (totalSeconds) => {
   return `${mins}m ${secs}s`;
 };
 
+const getCountdownParts = (msLeft) => {
+  const safe = Math.max(0, msLeft);
+  const days = Math.floor(safe / (1000 * 60 * 60 * 24));
+  const hours = Math.floor((safe / (1000 * 60 * 60)) % 24);
+  const mins = Math.floor((safe / (1000 * 60)) % 60);
+  const secs = Math.floor((safe / 1000) % 60);
+  return { days, hours, mins, secs };
+};
+
 const JeeQuiz = () => {
   const [meta, setMeta] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [loadingPaper, setLoadingPaper] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [serverOffsetMs, setServerOffsetMs] = useState(0);
+  const [unlockMsLeft, setUnlockMsLeft] = useState(0);
 
-  // Phases: "lobby" | "exam" | "submitted"
+  // Phases: "lobby" | "admit_card" | "exam" | "submitted"
   const [phase, setPhase] = useState("lobby");
+  const [lobbyTab, setLobbyTab] = useState("register"); // "register" | "lookup"
+  const [lookupQuery, setLookupQuery] = useState("");
+  const [lookingUp, setLookingUp] = useState(false);
 
-  // Candidate registration & ₹39 entry pass
+  // Candidate registration & ₹49 entry pass
   const [candidateName, setCandidateName] = useState("");
   const [rollOrPhone, setRollOrPhone] = useState("");
   const [email, setEmail] = useState("");
   const [agreedRules, setAgreedRules] = useState(false);
   const [entryPass, setEntryPass] = useState(null);
   const [payingEntry, setPayingEntry] = useState(false);
+  const [unlockingPaper, setUnlockingPaper] = useState(false);
   const isAdminLoggedIn = Boolean(localStorage.getItem("adminToken"));
 
   // Exam state
-  const [currentIndex, setCurrentIndex] = useState(0); // 0..74
-  const [answers, setAnswers] = useState({}); // { "1": "B", ... }
-  const [visited, setVisited] = useState({ 1: true }); // { 1: true, ... }
-  const [marked, setMarked] = useState({}); // { 1: true, ... }
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [answers, setAnswers] = useState({});
+  const [visited, setVisited] = useState({ 1: true });
+  const [marked, setMarked] = useState({});
   const [secondsLeft, setSecondsLeft] = useState(180 * 60);
   const [paletteOpenMobile, setPaletteOpenMobile] = useState(false);
 
@@ -65,15 +81,79 @@ const JeeQuiz = () => {
 
   const autoSubmittedRef = useRef(false);
 
-  // Load question paper from backend (answer key never sent by API)
-  const fetchQuizPaper = async () => {
+  const unlockAndStartPaper = async (passToUse, savedExamState = null) => {
+    setUnlockingPaper(true);
+    try {
+      const res = await api.post("/quiz/paper", {
+        entryToken: passToUse.entryToken,
+      });
+
+      if (res.data?.success && Array.isArray(res.data.questions)) {
+        setQuestions(res.data.questions);
+        if (res.data.meta) setMeta(res.data.meta);
+
+        if (savedExamState) {
+          setAnswers(savedExamState.answers || {});
+          setVisited(savedExamState.visited || { 1: true });
+          setMarked(savedExamState.marked || {});
+          setCurrentIndex(savedExamState.currentIndex || 0);
+          const elapsed = Math.floor(
+            (Date.now() - (savedExamState.lastSavedAt || Date.now())) / 1000
+          );
+          const remaining = Math.max(
+            0,
+            (savedExamState.secondsLeft ??
+              (res.data.meta?.durationMinutes || 180) * 60) - elapsed
+          );
+          setSecondsLeft(remaining);
+        } else {
+          autoSubmittedRef.current = false;
+          setCurrentIndex(0);
+          setVisited({ 1: true });
+          setSecondsLeft((res.data.meta?.durationMinutes || 180) * 60);
+        }
+        setPhase("exam");
+      }
+    } catch (err) {
+      const errData = err.response?.data;
+      if (errData?.locked) {
+        setPhase("admit_card");
+        toast(errData.message || "Test is not unlocked yet.", { icon: "🔒" });
+      } else if (errData?.alreadySubmitted) {
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(ENTRY_PASS_KEY);
+        setEntryPass(null);
+        toast.error(errData.message || "You have already submitted this test.");
+        setPhase("lobby");
+      } else {
+        toast.error(errData?.message || "Failed to open competition paper.");
+      }
+    } finally {
+      setUnlockingPaper(false);
+    }
+  };
+
+  // Load competition metadata & restore saved seat/exam
+  const fetchQuizMeta = async () => {
     setLoadingPaper(true);
     setLoadError("");
     try {
       const res = await api.get("/quiz");
-      if (res.data?.success && Array.isArray(res.data.questions)) {
-        setMeta(res.data.meta);
-        setQuestions(res.data.questions);
+      if (res.data?.success && res.data?.meta) {
+        const quizMeta = res.data.meta;
+        setMeta(quizMeta);
+
+        let offset = 0;
+        if (res.data.serverNow) {
+          offset = new Date(res.data.serverNow).getTime() - Date.now();
+          setServerOffsetMs(offset);
+        }
+
+        const startMs = new Date(
+          quizMeta.examStartIso || DEFAULT_EXAM_START_ISO
+        ).getTime();
+        const msRemaining = Math.max(0, startMs - (Date.now() + offset));
+        setUnlockMsLeft(msRemaining);
 
         // Restore paid entry pass if available
         let restoredPass = null;
@@ -93,42 +173,56 @@ const JeeQuiz = () => {
           }
         }
 
-        // Restore in-progress exam if present (only if paid pass exists)
-        const savedRaw = localStorage.getItem(STORAGE_KEY);
-        if (savedRaw && restoredPass) {
-          try {
-            const saved = JSON.parse(savedRaw);
-            if (saved?.phase === "exam" && saved.candidateName && saved.rollOrPhone) {
-              setCandidateName(saved.candidateName);
-              setRollOrPhone(saved.rollOrPhone);
-              setEmail(saved.email || "");
-              setAnswers(saved.answers || {});
-              setVisited(saved.visited || { 1: true });
-              setMarked(saved.marked || {});
-              setCurrentIndex(saved.currentIndex || 0);
-              const elapsed = Math.floor((Date.now() - (saved.lastSavedAt || Date.now())) / 1000);
-              const remaining = Math.max(0, (saved.secondsLeft ?? res.data.meta.durationMinutes * 60) - elapsed);
-              setSecondsLeft(remaining);
-              setPhase("exam");
+        if (restoredPass) {
+          const savedRaw = localStorage.getItem(STORAGE_KEY);
+          let savedExam = null;
+          if (savedRaw) {
+            try {
+              const parsed = JSON.parse(savedRaw);
+              if (parsed?.phase === "exam") savedExam = parsed;
+            } catch {
+              localStorage.removeItem(STORAGE_KEY);
             }
-          } catch {
-            localStorage.removeItem(STORAGE_KEY);
+          }
+
+          if (savedExam && (restoredPass.isTestEntry || msRemaining === 0)) {
+            await unlockAndStartPaper(restoredPass, savedExam);
+          } else {
+            setPhase("admit_card");
           }
         }
       } else {
-        setLoadError("Unable to load competition paper.");
+        setLoadError("Unable to load competition details.");
       }
     } catch (err) {
       console.error("Fetch quiz error:", err);
-      setLoadError("Server se quiz load nahi ho pa raha. Please check connection and retry.");
+      setLoadError(
+        "Server se quiz load nahi ho pa raha. Please check connection and retry."
+      );
     } finally {
       setLoadingPaper(false);
     }
   };
 
   useEffect(() => {
-    fetchQuizPaper();
+    fetchQuizMeta();
   }, []);
+
+  // Live unlock countdown synced with server time
+  useEffect(() => {
+    const startMs = new Date(
+      meta?.examStartIso || DEFAULT_EXAM_START_ISO
+    ).getTime();
+
+    const updateUnlockTimer = () => {
+      const diff = Math.max(0, startMs - (Date.now() + serverOffsetMs));
+      setUnlockMsLeft(diff);
+    };
+
+    updateUnlockTimer();
+    const interval = setInterval(updateUnlockTimer, 1000);
+    return () => clearInterval(interval);
+  }, [meta, serverOffsetMs]);
 
   // Persist active exam progress in localStorage
   useEffect(() => {
@@ -150,7 +244,7 @@ const JeeQuiz = () => {
     );
   }, [phase, candidateName, rollOrPhone, email, answers, visited, marked, currentIndex, secondsLeft]);
 
-  // Countdown timer
+  // Exam countdown timer
   useEffect(() => {
     if (phase !== "exam") return;
 
@@ -167,7 +261,7 @@ const JeeQuiz = () => {
     return () => clearInterval(timer);
   }, [phase]);
 
-  // Auto-submit when timer hits 0
+  // Auto-submit when exam timer hits 0
   useEffect(() => {
     if (phase === "exam" && secondsLeft === 0 && !autoSubmittedRef.current) {
       autoSubmittedRef.current = true;
@@ -178,7 +272,6 @@ const JeeQuiz = () => {
 
   const activeQuestion = questions[currentIndex] || null;
 
-  // Group question indices by section
   const sectionRanges = useMemo(() => {
     if (!questions.length) return [];
     const names = ["Physics", "Chemistry", "Mathematics"];
@@ -252,14 +345,6 @@ const JeeQuiz = () => {
     setPaletteOpenMobile(false);
   };
 
-  const beginExamSession = () => {
-    autoSubmittedRef.current = false;
-    setCurrentIndex(0);
-    setVisited({ 1: true });
-    setSecondsLeft((meta?.durationMinutes || 180) * 60);
-    setPhase("exam");
-  };
-
   const handleAdminTestStart = async () => {
     setPayingEntry(true);
     try {
@@ -283,8 +368,8 @@ const JeeQuiz = () => {
         setRollOrPhone(testRoll);
         setEntryPass(testPass);
         localStorage.setItem(ENTRY_PASS_KEY, JSON.stringify(testPass));
-        toast.success("Admin Test Mode unlocked! Testing all 75 questions.");
-        beginExamSession();
+        toast.success("Admin Test Mode unlocked! Loading 75 questions...");
+        await unlockAndStartPaper(testPass);
       } else {
         toast.error("Could not start Admin Test Mode.");
       }
@@ -311,13 +396,15 @@ const JeeQuiz = () => {
       return;
     }
 
-    // If ₹39 entry fee already verified, start immediately
     if (entryPass?.entryToken) {
-      beginExamSession();
+      if (entryPass.isTestEntry || unlockMsLeft === 0) {
+        await unlockAndStartPaper(entryPass);
+      } else {
+        setPhase("admit_card");
+      }
       return;
     }
 
-    // Otherwise open Razorpay checkout for ₹39 entry fee
     setPayingEntry(true);
     try {
       const sdkLoaded = await loadRazorpaySDK();
@@ -397,14 +484,20 @@ const JeeQuiz = () => {
               const verifiedPass = {
                 entryToken: verifyRes.data.entryToken,
                 paymentId: verifyRes.data.paymentId,
-                candidateName: candidateName.trim(),
-                rollOrPhone: rollOrPhone.trim(),
-                email: email.trim(),
+                candidateName: verifyRes.data.candidateName || candidateName.trim(),
+                rollOrPhone: verifyRes.data.rollOrPhone || rollOrPhone.trim(),
+                email: verifyRes.data.email || email.trim(),
               };
               setEntryPass(verifiedPass);
               localStorage.setItem(ENTRY_PASS_KEY, JSON.stringify(verifiedPass));
-              toast.success("₹49 Entry Fee Paid! Starting Competition...");
-              beginExamSession();
+
+              if (verifyRes.data.isUnlocked) {
+                toast.success("₹49 Entry Fee Paid! Opening your test...");
+                await unlockAndStartPaper(verifiedPass);
+              } else {
+                toast.success("₹49 Entry Fee Verified! Seat booked for 19 Dec, 10 AM.");
+                setPhase("admit_card");
+              }
             } else {
               toast.error(verifyRes.data?.message || "Payment verification failed.");
             }
@@ -436,10 +529,81 @@ const JeeQuiz = () => {
       });
       rzp.open();
     } catch (err) {
-      console.error("Quiz payment error:", err);
-      toast.error(err.response?.data?.message || "Payment initialization failed.");
+      const errData = err.response?.data;
+      if (errData?.alreadyRegistered) {
+        toast(errData.message, { icon: "🎟️" });
+        setLookupQuery(rollOrPhone.trim());
+        setLobbyTab("lookup");
+      } else {
+        console.error("Quiz payment error:", err);
+        toast.error(errData?.message || "Payment initialization failed.");
+      }
       setPayingEntry(false);
     }
+  };
+
+  const handleLookupRegistration = async (e) => {
+    e.preventDefault();
+    if (!lookupQuery.trim()) {
+      toast.error("Please enter your Mobile / Roll Number or Payment ID");
+      return;
+    }
+
+    setLookingUp(true);
+    try {
+      const res = await api.post("/quiz/lookup-registration", {
+        query: lookupQuery.trim(),
+      });
+
+      if (res.data?.success) {
+        if (res.data.alreadySubmitted) {
+          if (res.data.receipt) {
+            setReceipt(res.data.receipt);
+            setPhase("submitted");
+          } else {
+            toast("You have already submitted your competition paper!", { icon: "✅" });
+          }
+          return;
+        }
+
+        const verifiedPass = {
+          entryToken: res.data.entryToken,
+          paymentId: res.data.paymentId,
+          candidateName: res.data.candidateName,
+          rollOrPhone: res.data.rollOrPhone,
+          email: res.data.email || "",
+        };
+        setCandidateName(verifiedPass.candidateName);
+        setRollOrPhone(verifiedPass.rollOrPhone);
+        setEmail(verifiedPass.email);
+        setEntryPass(verifiedPass);
+        localStorage.setItem(ENTRY_PASS_KEY, JSON.stringify(verifiedPass));
+
+        if (res.data.isUnlocked) {
+          toast.success("Seat verified! Opening competition test...");
+          await unlockAndStartPaper(verifiedPass);
+        } else {
+          toast.success("Seat verified! Here is your unlock countdown.");
+          setPhase("admit_card");
+        }
+      }
+    } catch (err) {
+      toast.error(
+        err.response?.data?.message || "No ₹49 registration found for this detail."
+      );
+    } finally {
+      setLookingUp(false);
+    }
+  };
+
+  const handleClearSavedPass = () => {
+    localStorage.removeItem(ENTRY_PASS_KEY);
+    localStorage.removeItem(STORAGE_KEY);
+    setEntryPass(null);
+    setCandidateName("");
+    setRollOrPhone("");
+    setEmail("");
+    setPhase("lobby");
   };
 
   const selectOption = (optKey) => {
@@ -466,7 +630,6 @@ const JeeQuiz = () => {
 
   const handleSaveAndNext = () => {
     if (!activeQuestion) return;
-    // Remove review flag if saving normally
     setMarked((prev) => {
       if (!prev[activeQuestion.number]) return prev;
       const next = { ...prev };
@@ -515,7 +678,9 @@ const JeeQuiz = () => {
       }
     } catch (err) {
       console.error("Quiz submit error:", err);
-      toast.error(err.response?.data?.message || "Server error while submitting. Please try again.");
+      toast.error(
+        err.response?.data?.message || "Server error while submitting. Please try again."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -549,7 +714,9 @@ const JeeQuiz = () => {
       <div className="min-h-screen bg-[#0a0a0f] flex items-center justify-center text-white">
         <div className="flex flex-col items-center gap-4">
           <div className="w-12 h-12 border-4 border-yellow-400 border-t-transparent rounded-full animate-spin" />
-          <p className="text-gray-400 font-medium">Loading JEE Main 2027 Quiz Competition...</p>
+          <p className="text-gray-400 font-medium">
+            Loading JEE Main 2027 Quiz Competition...
+          </p>
         </div>
       </div>
     );
@@ -563,11 +730,153 @@ const JeeQuiz = () => {
           <h2 className="text-xl font-bold mb-2">Unable to Load Quiz</h2>
           <p className="text-gray-400 text-sm mb-6">{loadError}</p>
           <button
-            onClick={fetchQuizPaper}
+            onClick={fetchQuizMeta}
             className="bg-yellow-400 text-black font-bold px-6 py-3 rounded-xl hover:bg-yellow-300 transition cursor-pointer"
           >
             Retry
           </button>
+        </div>
+      </div>
+    );
+  }
+
+  const unlockParts = getCountdownParts(unlockMsLeft);
+  const isExamUnlockedNow = unlockMsLeft === 0 || Boolean(entryPass?.isTestEntry);
+
+  // ─────────────────────────────────────────────────────────────
+  // ADMIT CARD & LIVE UNLOCK COUNTDOWN SCREEN (FOR PAID STUDENTS)
+  // ─────────────────────────────────────────────────────────────
+  if (phase === "admit_card" && entryPass) {
+    return (
+      <div className="min-h-screen bg-[#0a0a0f] text-white py-12 px-4 sm:px-6 flex items-center justify-center relative overflow-hidden">
+        <div className="fixed top-[-150px] left-[-100px] w-[420px] h-[420px] bg-yellow-400 opacity-10 rounded-full blur-[130px] pointer-events-none" />
+        <div className="fixed bottom-[-120px] right-[-100px] w-[380px] h-[380px] bg-emerald-500 opacity-10 rounded-full blur-[130px] pointer-events-none" />
+
+        <div className="max-w-2xl w-full bg-white/5 border-2 border-yellow-400/40 rounded-3xl p-6 sm:p-10 relative z-10 shadow-2xl space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-2 bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-xs font-extrabold px-3.5 py-1.5 rounded-full">
+              ✅ SEAT CONFIRMED • ₹49 ENTRY PAID
+            </span>
+            <span className="text-xs text-gray-400 font-mono">
+              ID: {entryPass.paymentId}
+            </span>
+          </div>
+
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
+              {meta?.title || "JEE Main 2027 Quiz Competition"}
+            </h1>
+            <p className="text-gray-400 text-sm mt-1">
+              Official Competition Admit Card &amp; Exam Unlock Timer
+            </p>
+          </div>
+
+          {/* Candidate Info */}
+          <div className="bg-zinc-900/80 border border-white/10 rounded-2xl p-5 grid sm:grid-cols-3 gap-4 text-sm">
+            <div>
+              <p className="text-xs text-gray-400">Candidate Name</p>
+              <p className="font-bold text-white mt-0.5">{entryPass.candidateName}</p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-400">Roll / Mobile</p>
+              <p className="font-bold text-yellow-400 font-mono mt-0.5">
+                {entryPass.rollOrPhone}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-gray-400">Exam Schedule</p>
+              <p className="font-bold text-emerald-300 mt-0.5">
+                {meta?.examDate || "19 December 2026"} • {meta?.examTime || "10:00 AM IST"}
+              </p>
+            </div>
+          </div>
+
+          {/* Live Unlock Countdown Box */}
+          {!isExamUnlockedNow ? (
+            <div className="bg-gradient-to-br from-yellow-400/15 via-amber-500/10 to-zinc-900 border border-yellow-400/40 rounded-3xl p-6 text-center space-y-4">
+              <p className="text-xs uppercase tracking-widest text-yellow-300 font-bold">
+                ⏳ Test Unlocks In
+              </p>
+              <div className="grid grid-cols-4 gap-3 max-w-md mx-auto font-mono">
+                {[
+                  { label: "Days", val: unlockParts.days },
+                  { label: "Hours", val: unlockParts.hours },
+                  { label: "Minutes", val: unlockParts.mins },
+                  { label: "Seconds", val: unlockParts.secs },
+                ].map((u) => (
+                  <div
+                    key={u.label}
+                    className="bg-black/75 border border-yellow-400/35 rounded-2xl py-3 px-2"
+                  >
+                    <span className="text-2xl sm:text-3xl font-extrabold text-yellow-400 block leading-none">
+                      {String(u.val).padStart(2, "0")}
+                    </span>
+                    <span className="text-[11px] text-gray-400 mt-1 block">{u.label}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs sm:text-sm text-gray-300 leading-relaxed max-w-lg mx-auto">
+                Aapki seat book ho chuki hai!{" "}
+                <strong className="text-white">19 December, 10:00 AM IST</strong> par yeh page
+                khud unlock ho jayega — bas{" "}
+                <strong className="text-yellow-300">Start Test</strong> par click karke exam
+                shuru kar lena.
+              </p>
+            </div>
+          ) : (
+            <div className="bg-emerald-500/15 border border-emerald-400/40 rounded-3xl p-6 text-center space-y-2">
+              <p className="text-lg font-extrabold text-emerald-300">
+                🟢 Competition Is LIVE Now!
+              </p>
+              <p className="text-xs sm:text-sm text-gray-300">
+                Your seat is verified. Click below to open the 75-question paper immediately.
+              </p>
+            </div>
+          )}
+
+          {/* Action Buttons */}
+          <div className="space-y-3">
+            <button
+              type="button"
+              disabled={!isExamUnlockedNow || unlockingPaper}
+              onClick={() => unlockAndStartPaper(entryPass)}
+              className={`w-full py-4 rounded-2xl font-extrabold text-base transition ${
+                isExamUnlockedNow
+                  ? "bg-yellow-400 hover:bg-yellow-300 text-black cursor-pointer shadow-lg shadow-yellow-400/25 hover:scale-[1.01]"
+                  : "bg-zinc-800 border border-zinc-700 text-gray-400 cursor-not-allowed"
+              }`}
+            >
+              {unlockingPaper
+                ? "Opening Competition Paper..."
+                : isExamUnlockedNow
+                ? "🚀 Start Competition Now →"
+                : `🔒 Test Unlocks on 19 Dec at 10:00 AM`}
+            </button>
+
+            {isAdminLoggedIn && !isExamUnlockedNow && (
+              <button
+                type="button"
+                disabled={payingEntry}
+                onClick={handleAdminTestStart}
+                className="w-full bg-purple-600/20 hover:bg-purple-600/35 border border-purple-400/40 text-purple-200 font-bold py-3 rounded-xl transition cursor-pointer text-sm"
+              >
+                🧪 Admin Test Mode (Unlock &amp; Test 75 Questions Now)
+              </button>
+            )}
+
+            <div className="flex items-center justify-between pt-2 text-xs text-gray-400">
+              <Link to="/" className="hover:text-yellow-400 transition">
+                ← Back to Home
+              </Link>
+              <button
+                type="button"
+                onClick={handleClearSavedPass}
+                className="hover:text-red-300 underline cursor-pointer"
+              >
+                Use another Roll / Mobile
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -655,11 +964,15 @@ const JeeQuiz = () => {
                       {meta?.sections?.map((sec) => (
                         <tr key={sec.name} className="hover:bg-white/5">
                           <td className="py-3.5 pr-4 font-semibold text-white">{sec.label}</td>
-                          <td className="py-3.5 px-3 text-gray-300">{sec.range} ({sec.count})</td>
+                          <td className="py-3.5 px-3 text-gray-300">
+                            {sec.range} ({sec.count})
+                          </td>
                           <td className="py-3.5 px-3 text-blue-300">{sec.pyqCount}</td>
                           <td className="py-3.5 px-3 text-gray-300">{sec.coreCount}</td>
                           <td className="py-3.5 px-3 text-purple-300">{sec.advCount}</td>
-                          <td className="py-3.5 pl-3 text-right font-bold text-yellow-400">{sec.maxMarks}</td>
+                          <td className="py-3.5 pl-3 text-right font-bold text-yellow-400">
+                            {sec.maxMarks}
+                          </td>
                         </tr>
                       ))}
                       <tr className="bg-white/5 font-bold">
@@ -683,21 +996,26 @@ const JeeQuiz = () => {
                   <li className="flex gap-3">
                     <span className="text-yellow-400 font-bold">1.</span>
                     <span>
-                      Total duration is <strong>180 Minutes</strong>. The test will automatically submit when the countdown reaches zero.
+                      Pay ₹{meta?.entryFee || 49} now to book your seat. Test unlocks live on{" "}
+                      <strong className="text-emerald-300">
+                        {meta?.examDate || "19 December 2026"} at {meta?.examTime || "10:00 AM IST"}
+                      </strong>{" "}
+                      (Duration: 180 Minutes).
                     </span>
                   </li>
                   <li className="flex gap-3">
                     <span className="text-yellow-400 font-bold">2.</span>
                     <span>
-                      Marking Scheme: <strong className="text-emerald-400">+4 marks</strong> for each correct response,{" "}
-                      <strong className="text-red-400">−1 mark</strong> for an incorrect response, and{" "}
-                      <strong>0 marks</strong> for unattempted questions.
+                      Marking Scheme: <strong className="text-emerald-400">+4 marks</strong> for each
+                      correct response, <strong className="text-red-400">−1 mark</strong> for an
+                      incorrect response, and <strong>0 marks</strong> for unattempted questions.
                     </span>
                   </li>
                   <li className="flex gap-3">
                     <span className="text-yellow-400 font-bold">3.</span>
                     <span>
-                      <strong>Prize &amp; Tie-Breaker Rule:</strong> Top 3 scorers win competition prizes. In case of a tie in total score, higher score in{" "}
+                      <strong>Prize &amp; Tie-Breaker Rule:</strong> Top 3 scorers win competition
+                      prizes. In case of a tie in total score, higher score in{" "}
                       <span className="px-2 py-0.5 rounded bg-purple-500/20 border border-purple-500/40 text-purple-300 text-xs font-semibold">
                         JEE Adv
                       </span>{" "}
@@ -707,128 +1025,201 @@ const JeeQuiz = () => {
                   <li className="flex gap-3">
                     <span className="text-yellow-400 font-bold">4.</span>
                     <span>
-                      You can switch freely between Physics, Chemistry &amp; Mathematics sections and mark questions for review at any time before submitting.
+                      Registered students can click{" "}
+                      <strong className="text-white">&ldquo;Already Paid? Open Seat&rdquo;</strong>{" "}
+                      anytime using their Mobile / Roll Number to see the live countdown or start the
+                      test at 10:00 AM on 19 Dec.
                     </span>
                   </li>
                 </ul>
               </div>
             </div>
 
-            {/* Right: Candidate Entry Form */}
+            {/* Right: Candidate Registration / Seat Lookup Card */}
             <div className="lg:col-span-5">
-              <form
-                onSubmit={handleStartCompetition}
-                className="bg-white/5 border border-white/10 rounded-3xl p-6 sm:p-8 space-y-5 shadow-2xl"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <h2 className="text-2xl font-extrabold text-white">Candidate Registration</h2>
-                    <span className="bg-yellow-400 text-black text-xs font-extrabold px-3 py-1 rounded-full shrink-0">
-                      ₹{meta?.entryFee || 49} Entry
-                    </span>
-                  </div>
-                  <p className="text-gray-400 text-sm">
-                    Pay ₹{meta?.entryFee || 49} entry fee to unlock your official competition seat.
-                  </p>
-                </div>
-
-                {entryPass?.entryToken ? (
-                  <div className="bg-emerald-500/15 border border-emerald-500/35 rounded-2xl p-4 text-xs sm:text-sm text-emerald-300">
-                    <p className="font-bold">✅ ₹{meta?.entryFee || 49} Entry Fee Verified!</p>
-                    <p className="text-emerald-200/80 text-xs mt-1 font-mono">
-                      Payment ID: {entryPass.paymentId}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="bg-yellow-400/10 border border-yellow-400/30 rounded-2xl p-4 flex items-center justify-between">
-                    <div>
-                      <p className="text-xs text-gray-300 font-medium">Competition Entry Fee</p>
-                      <p className="text-[11px] text-gray-400 mt-0.5">
-                        UPI (GPay, PhonePe, Paytm) • Card • NetBanking
-                      </p>
-                    </div>
-                    <span className="text-2xl font-extrabold text-yellow-400">
-                      ₹{meta?.entryFee || 49}
-                    </span>
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-sm text-gray-300 font-medium mb-2">
-                    Candidate Full Name <span className="text-red-400">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={candidateName}
-                    onChange={(e) => setCandidateName(e.target.value)}
-                    placeholder="e.g. Aarav Sharma"
-                    required
-                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-white text-sm outline-none focus:border-yellow-400 transition"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm text-gray-300 font-medium mb-2">
-                    Roll No. / Mobile Number <span className="text-red-400">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={rollOrPhone}
-                    onChange={(e) => setRollOrPhone(e.target.value)}
-                    placeholder="e.g. 9876543210 or ML-101"
-                    required
-                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-white text-sm outline-none focus:border-yellow-400 transition"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm text-gray-300 font-medium mb-2">
-                    Email Address <span className="text-gray-500 text-xs">(Optional)</span>
-                  </label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="e.g. student@example.com"
-                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-white text-sm outline-none focus:border-yellow-400 transition"
-                  />
-                </div>
-
-                <label className="flex items-start gap-3 text-xs sm:text-sm text-gray-300 cursor-pointer select-none bg-zinc-900/70 border border-zinc-800 rounded-xl p-3.5">
-                  <input
-                    type="checkbox"
-                    checked={agreedRules}
-                    onChange={(e) => setAgreedRules(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 accent-yellow-400 cursor-pointer shrink-0"
-                  />
-                  <span>
-                    I have read and understood all competition rules, marking scheme (+4 / −1), and tie-breaker policy.
-                  </span>
-                </label>
-
-                <button
-                  type="submit"
-                  disabled={payingEntry}
-                  className="w-full bg-yellow-400 hover:bg-yellow-300 text-black font-extrabold py-3.5 rounded-xl transition hover:scale-[1.01] shadow-lg shadow-yellow-400/20 cursor-pointer text-base disabled:opacity-60"
-                >
-                  {payingEntry
-                    ? "Processing ₹49 Payment..."
-                    : entryPass?.entryToken
-                    ? "Start Competition Now →"
-                    : `Pay ₹${meta?.entryFee || 49} & Join Competition →`}
-                </button>
-
-                {isAdminLoggedIn && !entryPass?.entryToken && (
+              <div className="bg-white/5 border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-5">
+                {/* Mode Toggle Tabs */}
+                <div className="grid grid-cols-2 gap-2 bg-zinc-900/90 p-1.5 rounded-2xl border border-white/10">
                   <button
                     type="button"
-                    disabled={payingEntry}
-                    onClick={handleAdminTestStart}
-                    className="w-full bg-purple-600/20 hover:bg-purple-600/35 border border-purple-400/40 text-purple-200 font-bold py-3 rounded-xl transition cursor-pointer text-sm disabled:opacity-60"
+                    onClick={() => setLobbyTab("register")}
+                    className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
+                      lobbyTab === "register"
+                        ? "bg-yellow-400 text-black"
+                        : "text-gray-400 hover:text-white"
+                    }`}
                   >
-                    🧪 Admin Test Mode (Skip ₹49 &amp; Test Questions)
+                    New Entry (₹{meta?.entryFee || 49})
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setLobbyTab("lookup")}
+                    className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
+                      lobbyTab === "lookup"
+                        ? "bg-emerald-400 text-black"
+                        : "text-gray-400 hover:text-white"
+                    }`}
+                  >
+                    Already Paid? Open Seat
+                  </button>
+                </div>
+
+                {lobbyTab === "register" ? (
+                  <form onSubmit={handleStartCompetition} className="space-y-4">
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <h2 className="text-xl font-extrabold text-white">
+                          Book Competition Seat
+                        </h2>
+                        <span className="bg-yellow-400 text-black text-xs font-extrabold px-3 py-1 rounded-full shrink-0">
+                          ₹{meta?.entryFee || 49} Entry
+                        </span>
+                      </div>
+                      <p className="text-gray-400 text-xs sm:text-sm">
+                        Pay ₹{meta?.entryFee || 49} now — test opens on 19 Dec at 10:00 AM IST.
+                      </p>
+                    </div>
+
+                    <div className="bg-yellow-400/10 border border-yellow-400/30 rounded-2xl p-4 flex items-center justify-between">
+                      <div>
+                        <p className="text-xs text-gray-300 font-medium">
+                          Competition Entry Fee
+                        </p>
+                        <p className="text-[11px] text-gray-400 mt-0.5">
+                          UPI (GPay, PhonePe, Paytm) • Card • NetBanking
+                        </p>
+                      </div>
+                      <span className="text-2xl font-extrabold text-yellow-400">
+                        ₹{meta?.entryFee || 49}
+                      </span>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm text-gray-300 font-medium mb-1.5">
+                        Candidate Full Name <span className="text-red-400">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={candidateName}
+                        onChange={(e) => setCandidateName(e.target.value)}
+                        placeholder="e.g. Aarav Sharma"
+                        required
+                        className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-white text-sm outline-none focus:border-yellow-400 transition"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm text-gray-300 font-medium mb-1.5">
+                        Roll No. / Mobile Number <span className="text-red-400">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={rollOrPhone}
+                        onChange={(e) => setRollOrPhone(e.target.value)}
+                        placeholder="e.g. 9876543210"
+                        required
+                        className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-white text-sm outline-none focus:border-yellow-400 transition"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm text-gray-300 font-medium mb-1.5">
+                        Email Address <span className="text-gray-500 text-xs">(Optional)</span>
+                      </label>
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="e.g. student@example.com"
+                        className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-white text-sm outline-none focus:border-yellow-400 transition"
+                      />
+                    </div>
+
+                    <label className="flex items-start gap-3 text-xs sm:text-sm text-gray-300 cursor-pointer select-none bg-zinc-900/70 border border-zinc-800 rounded-xl p-3.5">
+                      <input
+                        type="checkbox"
+                        checked={agreedRules}
+                        onChange={(e) => setAgreedRules(e.target.checked)}
+                        className="mt-0.5 w-4 h-4 accent-yellow-400 cursor-pointer shrink-0"
+                      />
+                      <span>
+                        I have read and understood all competition rules, marking scheme (+4 / −1),
+                        and tie-breaker policy.
+                      </span>
+                    </label>
+
+                    <button
+                      type="submit"
+                      disabled={payingEntry}
+                      className="w-full bg-yellow-400 hover:bg-yellow-300 text-black font-extrabold py-3.5 rounded-xl transition hover:scale-[1.01] shadow-lg shadow-yellow-400/20 cursor-pointer text-base disabled:opacity-60"
+                    >
+                      {payingEntry
+                        ? "Processing ₹49 Payment..."
+                        : `Pay ₹${meta?.entryFee || 49} & Book Seat →`}
+                    </button>
+
+                    {isAdminLoggedIn && (
+                      <button
+                        type="button"
+                        disabled={payingEntry}
+                        onClick={handleAdminTestStart}
+                        className="w-full bg-purple-600/20 hover:bg-purple-600/35 border border-purple-400/40 text-purple-200 font-bold py-3 rounded-xl transition cursor-pointer text-sm disabled:opacity-60"
+                      >
+                        🧪 Admin Test Mode (Skip ₹49 &amp; Test Questions)
+                      </button>
+                    )}
+                  </form>
+                ) : (
+                  <form onSubmit={handleLookupRegistration} className="space-y-4">
+                    <div>
+                      <h2 className="text-xl font-extrabold text-white">
+                        Open Your Registered Seat
+                      </h2>
+                      <p className="text-gray-400 text-xs sm:text-sm mt-1">
+                        Pehle ₹49 pay kar chuke ho? Apna Mobile / Roll Number ya Payment ID daalo
+                        — countdown ya live test turant khul jayega.
+                      </p>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm text-gray-300 font-medium mb-1.5">
+                        Registered Mobile / Roll No. or Payment ID
+                      </label>
+                      <input
+                        type="text"
+                        value={lookupQuery}
+                        onChange={(e) => setLookupQuery(e.target.value)}
+                        placeholder="e.g. 9876543210 or pay_..."
+                        required
+                        className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-3 text-white text-sm outline-none focus:border-emerald-400 transition"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={lookingUp}
+                      className="w-full bg-emerald-400 hover:bg-emerald-300 text-black font-extrabold py-3.5 rounded-xl transition cursor-pointer text-base disabled:opacity-60"
+                    >
+                      {lookingUp
+                        ? "Checking Registration..."
+                        : isExamUnlockedNow
+                        ? "🚀 Verify & Start Test Now →"
+                        : "⏳ Verify & View Countdown →"}
+                    </button>
+
+                    {isAdminLoggedIn && (
+                      <button
+                        type="button"
+                        disabled={payingEntry}
+                        onClick={handleAdminTestStart}
+                        className="w-full bg-purple-600/20 hover:bg-purple-600/35 border border-purple-400/40 text-purple-200 font-bold py-3 rounded-xl transition cursor-pointer text-sm disabled:opacity-60"
+                      >
+                        🧪 Admin Test Mode (Skip ₹49 &amp; Test Questions)
+                      </button>
+                    )}
+                  </form>
                 )}
-              </form>
+              </div>
             </div>
           </div>
         </div>
@@ -870,7 +1261,7 @@ const JeeQuiz = () => {
               <div className="flex justify-between">
                 <span className="text-gray-400">Entry Fee Paid</span>
                 <span className="font-semibold text-emerald-400 font-mono text-xs">
-                  ₹{receipt.entryFeePaid || 49} ({receipt.paymentId})
+                  ₹{receipt.entryFeePaid ?? 49} ({receipt.paymentId})
                 </span>
               </div>
             )}
@@ -897,13 +1288,16 @@ const JeeQuiz = () => {
               </div>
               <div className="bg-white/5 rounded-xl p-2">
                 <p className="text-[11px] text-gray-400">Maths</p>
-                <p className="font-bold text-white">{receipt.sectionAttempted?.Mathematics ?? 0}/25</p>
+                <p className="font-bold text-white">
+                  {receipt.sectionAttempted?.Mathematics ?? 0}/25
+                </p>
               </div>
             </div>
           </div>
 
           <div className="bg-yellow-400/10 border border-yellow-400/25 rounded-2xl p-4 text-xs sm:text-sm text-yellow-200 mb-8 leading-relaxed">
-            🔒 Official Answer Key, detailed evaluation &amp; Top 3 Prize Rankings will be announced by the Organizer.
+            🔒 Official Answer Key, detailed evaluation &amp; Top 3 Prize Rankings will be announced
+            by the Organizer.
           </div>
 
           <Link
@@ -1019,7 +1413,8 @@ const JeeQuiz = () => {
                       Q{activeQuestion.number}
                     </span>
                     <span className="text-xs text-gray-400 font-medium">
-                      {activeQuestion.section} • Question {activeQuestion.number} of {questions.length}
+                      {activeQuestion.section} • Question {activeQuestion.number} of{" "}
+                      {questions.length}
                     </span>
                     <span
                       className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
@@ -1120,11 +1515,7 @@ const JeeQuiz = () => {
         </div>
 
         {/* Question Palette Sidebar */}
-        <div
-          className={`lg:col-span-4 ${
-            paletteOpenMobile ? "block" : "hidden lg:block"
-          }`}
-        >
+        <div className={`lg:col-span-4 ${paletteOpenMobile ? "block" : "hidden lg:block"}`}>
           <div className="bg-white/5 border border-white/10 rounded-3xl p-5 sticky top-36 space-y-5">
             {/* Legend */}
             <div>
@@ -1208,7 +1599,8 @@ const JeeQuiz = () => {
               Submit Competition Paper?
             </h3>
             <p className="text-gray-400 text-sm mb-5">
-              Please review your attempt summary before final submission. You cannot modify answers after submitting.
+              Please review your attempt summary before final submission. You cannot modify answers
+              after submitting.
             </p>
 
             <div className="bg-black/40 border border-white/10 rounded-2xl p-4 space-y-2.5 text-sm mb-6">
