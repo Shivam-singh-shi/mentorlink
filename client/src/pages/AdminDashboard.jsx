@@ -18,9 +18,14 @@ const AdminDashboard = () => {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [toast, setToast] = useState(null); // { msg, type }
 
+  const getAdminHeaders = () => ({
+    "x-admin-token": localStorage.getItem("adminToken") || "",
+  });
+
   useEffect(() => {
     const token = localStorage.getItem("adminToken");
-    if (!token) {
+    if (!token || token === "admin-authenticated") {
+      localStorage.removeItem("adminToken");
       navigate("/admin");
       return;
     }
@@ -29,14 +34,11 @@ const AdminDashboard = () => {
 
   const fetchStats = async () => {
     try {
+      const headers = getAdminHeaders();
       const [statsRes, quizRes] = await Promise.all([
-        api.get("/admin/stats", {
-          headers: { "x-admin-token": "admin-authenticated" },
-        }),
+        api.get("/admin/stats", { headers }),
         api
-          .get("/quiz/admin/submissions", {
-            headers: { "x-admin-token": "admin-authenticated" },
-          })
+          .get("/quiz/admin/submissions", { headers })
           .catch(() => ({ data: { submissions: [], registrations: [] } })),
       ]);
       setStats(statsRes.data.stats);
@@ -47,7 +49,12 @@ const AdminDashboard = () => {
       setQuizRegistrations(quizRes.data?.registrations || []);
     } catch (error) {
       console.error("Fetch stats error:", error);
-      // Don't redirect - show empty dashboard instead
+      if (error.response?.status === 401) {
+        localStorage.removeItem("adminToken");
+        navigate("/admin");
+        return;
+      }
+      // Don't redirect on non-auth errors - show empty dashboard instead
       setStats({ totalUsers: 0, totalMessages: 0, totalPayments: 0, totalRevenue: 0, totalFreeTrials: 0 });
       setRecentUsers([]);
       setRecentPayments([]);
@@ -85,7 +92,7 @@ const AdminDashboard = () => {
     setDeleteLoading(true);
     try {
       const res = await api.delete("/admin/users", {
-        headers: { "x-admin-token": "admin-authenticated" },
+        headers: getAdminHeaders(),
         data: { ids: selectedUsers },
       });
       if (res.data.success) {
@@ -108,7 +115,7 @@ const AdminDashboard = () => {
   const handleDeleteQuizSubmission = async (id) => {
     try {
       const res = await api.delete(`/quiz/admin/submissions/${id}`, {
-        headers: { "x-admin-token": "admin-authenticated" },
+        headers: getAdminHeaders(),
       });
       if (res.data?.success) {
         setQuizSubmissions((prev) => prev.filter((item) => item._id !== id));
@@ -116,6 +123,35 @@ const AdminDashboard = () => {
       }
     } catch {
       showToast("❌ Failed to delete quiz entry.", "error");
+    }
+  };
+
+  const handleLaunchAdminTest = async () => {
+    try {
+      const res = await api.post(
+        "/quiz/admin/test-pass",
+        {},
+        { headers: getAdminHeaders() }
+      );
+      if (res.data?.success && res.data?.entryToken) {
+        localStorage.removeItem("mentorlink_jee2027_quiz_state_v1");
+        localStorage.setItem(
+          "mentorlink_jee2027_entry_pass_v1",
+          JSON.stringify({
+            entryToken: res.data.entryToken,
+            paymentId: res.data.paymentId,
+            isTestEntry: true,
+            candidateName: "Admin Preview",
+            rollOrPhone: "ADMIN-TEST",
+            email: "",
+          })
+        );
+        navigate("/quiz");
+      } else {
+        showToast("❌ Could not start Admin Test Mode.", "error");
+      }
+    } catch {
+      showToast("❌ Session expired. Please login again.", "error");
     }
   };
 
@@ -762,7 +798,7 @@ const AdminDashboard = () => {
                   📊 Export Leaderboard CSV
                 </button>
                 <button
-                  onClick={() => navigate("/quiz")}
+                  onClick={handleLaunchAdminTest}
                   className="bg-purple-600/25 hover:bg-purple-600/40 border border-purple-400/40 text-purple-200 text-xs sm:text-sm font-bold px-4 py-2 rounded-xl transition cursor-pointer"
                 >
                   🧪 Open Quiz in Admin Test Mode →

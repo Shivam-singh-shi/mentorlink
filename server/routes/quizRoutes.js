@@ -6,6 +6,7 @@ import jwt from "jsonwebtoken";
 import Payment from "../models/Payment.js";
 import QuizRegistration from "../models/QuizRegistration.js";
 import QuizSubmission from "../models/QuizSubmission.js";
+import { requireAdmin } from "../middleware/adminAuth.js";
 import {
   QUIZ_META,
   QUIZ_QUESTIONS,
@@ -16,7 +17,6 @@ dotenv.config();
 
 const router = express.Router();
 
-const ADMIN_TOKEN = "admin-authenticated";
 const VALID_OPTIONS = new Set(["A", "B", "C", "D"]);
 const ENTRY_FEE_INR = QUIZ_META.entryFee || 49;
 const EXAM_START_MS = new Date(QUIZ_META.examStartIso).getTime();
@@ -456,12 +456,8 @@ router.post("/lookup-registration", async (req, res) => {
   }
 });
 
-// POST /api/quiz/admin/test-pass — Issue a free test entryToken for the Admin to test the quiz anytime
-router.post("/admin/test-pass", (req, res) => {
-  if (req.headers["x-admin-token"] !== ADMIN_TOKEN) {
-    return res.status(401).json({ success: false, message: "Unauthorized" });
-  }
-
+// POST /api/quiz/admin/test-pass — Issue a free test entryToken ONLY for verified Admin JWT
+router.post("/admin/test-pass", requireAdmin, (req, res) => {
   const testId = `admin_test_${Date.now()}`;
   const entryToken = signEntryToken(
     {
@@ -614,11 +610,7 @@ router.post("/submit", async (req, res) => {
 });
 
 // GET /api/quiz/admin/submissions — Protected organizer leaderboard, entries & paid registrations
-router.get("/admin/submissions", async (req, res) => {
-  if (req.headers["x-admin-token"] !== ADMIN_TOKEN) {
-    return res.status(401).json({ success: false, message: "Unauthorized" });
-  }
-
+router.get("/admin/submissions", requireAdmin, async (req, res) => {
   try {
     const [submissions, registrations] = await Promise.all([
       QuizSubmission.find({ quizId: QUIZ_META.id })
@@ -649,11 +641,7 @@ router.get("/admin/submissions", async (req, res) => {
 });
 
 // DELETE /api/quiz/admin/submissions/:id — Protected delete single submission
-router.delete("/admin/submissions/:id", async (req, res) => {
-  if (req.headers["x-admin-token"] !== ADMIN_TOKEN) {
-    return res.status(401).json({ success: false, message: "Unauthorized" });
-  }
-
+router.delete("/admin/submissions/:id", requireAdmin, async (req, res) => {
   try {
     await QuizSubmission.findByIdAndDelete(req.params.id);
     return res.json({ success: true, message: "Submission deleted" });

@@ -2,6 +2,7 @@ import express from "express";
 import User from "../models/User.js";
 import Contact from "../models/Contact.js";
 import Payment from "../models/Payment.js";
+import { requireAdmin, signAdminToken } from "../middleware/adminAuth.js";
 
 const router = express.Router();
 
@@ -14,19 +15,15 @@ router.post("/login", (req, res) => {
   const { userId, password } = req.body;
 
   if (userId === ADMIN_ID && password === ADMIN_PASSWORD) {
-    return res.json({ success: true, token: "admin-authenticated" });
+    const token = signAdminToken(ADMIN_ID);
+    return res.json({ success: true, token });
   }
 
   return res.status(401).json({ success: false, message: "Invalid credentials" });
 });
 
-// GET /api/admin/stats  (protected by admin token header)
-router.get("/stats", async (req, res) => {
-  const adminToken = req.headers["x-admin-token"];
-
-  if (adminToken !== "admin-authenticated") {
-    return res.status(401).json({ success: false, message: "Unauthorized" });
-  }
+// GET /api/admin/stats  (protected by signed admin JWT)
+router.get("/stats", requireAdmin, async (req, res) => {
 
   try {
     const totalUsers = await User.countDocuments();
@@ -83,12 +80,7 @@ router.get("/stats", async (req, res) => {
 });
 
 // DELETE /api/admin/users  — delete one or many users by ID
-router.delete("/users", async (req, res) => {
-  const adminToken = req.headers["x-admin-token"];
-  if (adminToken !== "admin-authenticated") {
-    return res.status(401).json({ success: false, message: "Unauthorized" });
-  }
-
+router.delete("/users", requireAdmin, async (req, res) => {
   const { ids } = req.body; // array of user _id strings
   if (!Array.isArray(ids) || ids.length === 0) {
     return res.status(400).json({ success: false, message: "No user IDs provided" });

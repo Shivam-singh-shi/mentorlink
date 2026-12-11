@@ -67,7 +67,6 @@ const JeeQuiz = () => {
   const [entryPass, setEntryPass] = useState(null);
   const [payingEntry, setPayingEntry] = useState(false);
   const [unlockingPaper, setUnlockingPaper] = useState(false);
-  const isAdminLoggedIn = Boolean(localStorage.getItem("adminToken"));
 
   // Exam state
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -196,7 +195,7 @@ const JeeQuiz = () => {
             }
           }
 
-          if (savedExam && (restoredPass.isTestEntry || msRemaining === 0)) {
+          if (restoredPass.isTestEntry || (savedExam && msRemaining === 0)) {
             await unlockAndStartPaper(restoredPass, savedExam);
           } else {
             setPhase("admit_card");
@@ -394,42 +393,6 @@ const JeeQuiz = () => {
     setCurrentIndex(idx);
     setVisited((prev) => ({ ...prev, [targetQ.number]: true }));
     setPaletteOpenMobile(false);
-  };
-
-  const handleAdminTestStart = async () => {
-    setPayingEntry(true);
-    try {
-      const res = await api.post(
-        "/quiz/admin/test-pass",
-        {},
-        { headers: { "x-admin-token": "admin-authenticated" } }
-      );
-      if (res.data?.success && res.data?.entryToken) {
-        const testName = candidateName.trim() || "Admin Test";
-        const testRoll = rollOrPhone.trim() || "ADMIN-PREVIEW";
-        const testPass = {
-          entryToken: res.data.entryToken,
-          paymentId: res.data.paymentId,
-          isTestEntry: true,
-          candidateName: testName,
-          rollOrPhone: testRoll,
-          email: email.trim(),
-        };
-        setCandidateName(testName);
-        setRollOrPhone(testRoll);
-        setEntryPass(testPass);
-        localStorage.setItem(ENTRY_PASS_KEY, JSON.stringify(testPass));
-        toast.success("Admin Test Mode unlocked! Loading 75 questions...");
-        await unlockAndStartPaper(testPass);
-      } else {
-        toast.error("Could not start Admin Test Mode.");
-      }
-    } catch (err) {
-      console.error("Admin test pass error:", err);
-      toast.error("Admin authorization failed. Please re-login at /admin.");
-    } finally {
-      setPayingEntry(false);
-    }
   };
 
   const handleStartCompetition = async (e) => {
@@ -990,17 +953,6 @@ const JeeQuiz = () => {
                 : `🔒 Test Unlocks on 19 Dec at 10:00 AM`}
             </button>
 
-            {isAdminLoggedIn && !isExamUnlockedNow && (
-              <button
-                type="button"
-                disabled={payingEntry}
-                onClick={handleAdminTestStart}
-                className="w-full bg-purple-600/20 hover:bg-purple-600/35 border border-purple-400/40 text-purple-200 font-bold py-3 rounded-xl transition cursor-pointer text-sm"
-              >
-                🧪 Admin Test Mode (Unlock &amp; Test 75 Questions Now)
-              </button>
-            )}
-
             <a
               href={`https://wa.me/?text=${encodeURIComponent(
                 "🏆 Maine *JEE Main 2027 Quiz Competition* (Satyam Mentorship) mein seat book kar li hai!\n📅 19 December 2026 • 10:00 AM IST\n🎟️ ₹49 Entry • Top 3 Rankers Win Oswaal JEE Main 2027 Books!\n\nTum bhi join karo:\nhttps://satyamiit.vercel.app/quiz"
@@ -1310,17 +1262,6 @@ const JeeQuiz = () => {
                         ? "Processing ₹49 Payment..."
                         : `Pay ₹${meta?.entryFee || 49} & Book Seat →`}
                     </button>
-
-                    {isAdminLoggedIn && (
-                      <button
-                        type="button"
-                        disabled={payingEntry}
-                        onClick={handleAdminTestStart}
-                        className="w-full bg-purple-600/20 hover:bg-purple-600/35 border border-purple-400/40 text-purple-200 font-bold py-3 rounded-xl transition cursor-pointer text-sm disabled:opacity-60"
-                      >
-                        🧪 Admin Test Mode (Skip ₹49 &amp; Test Questions)
-                      </button>
-                    )}
                   </form>
                 ) : (
                   <form onSubmit={handleLookupRegistration} className="space-y-4">
@@ -1373,17 +1314,6 @@ const JeeQuiz = () => {
                         ? "🚀 Verify & Start Test Now →"
                         : "⏳ Verify & View Countdown →"}
                     </button>
-
-                    {isAdminLoggedIn && (
-                      <button
-                        type="button"
-                        disabled={payingEntry}
-                        onClick={handleAdminTestStart}
-                        className="w-full bg-purple-600/20 hover:bg-purple-600/35 border border-purple-400/40 text-purple-200 font-bold py-3 rounded-xl transition cursor-pointer text-sm disabled:opacity-60"
-                      >
-                        🧪 Admin Test Mode (Skip ₹49 &amp; Test Questions)
-                      </button>
-                    )}
                   </form>
                 )}
               </div>
@@ -1493,9 +1423,25 @@ const JeeQuiz = () => {
       <div className="bg-[#11121a] border-b border-white/10 px-4 sm:px-6 py-3 sticky top-0 z-30">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-sm sm:text-base font-extrabold text-yellow-400">
-              {meta?.title}
-            </h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-sm sm:text-base font-extrabold text-yellow-400">
+                {meta?.title}
+              </h1>
+              {entryPass?.isTestEntry && (
+                <>
+                  <span className="bg-purple-500/25 border border-purple-400/40 text-purple-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                    🧪 ADMIN PREVIEW
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleClearSavedPass}
+                    className="text-[10px] text-gray-400 hover:text-red-300 underline cursor-pointer"
+                  >
+                    Exit Preview
+                  </button>
+                </>
+              )}
+            </div>
             <p className="text-xs text-gray-400">
               Candidate: <span className="text-white font-semibold">{candidateName}</span> • ID:{" "}
               <span className="text-gray-300">{rollOrPhone}</span>

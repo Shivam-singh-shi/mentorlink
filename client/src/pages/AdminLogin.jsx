@@ -25,8 +25,8 @@ const AdminLogin = () => {
         password: formData.password,
       });
 
-      if (res.data.success) {
-        localStorage.setItem("adminToken", "admin-authenticated");
+      if (res.data.success && res.data.token) {
+        localStorage.setItem("adminToken", res.data.token);
         navigate("/admin/dashboard");
       }
     } catch (err) {
