@@ -24,8 +24,7 @@ const AdminDashboard = () => {
 
   useEffect(() => {
     const token = localStorage.getItem("adminToken");
-    if (!token || token === "admin-authenticated") {
-      localStorage.removeItem("adminToken");
+    if (!token) {
       navigate("/admin");
       return;
     }
